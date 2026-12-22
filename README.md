@@ -32,4 +32,5 @@ dialog_brain/
   orchestrator.py   # 串联四层并记录逐层 trace
 demo.py             # 两轮 trace 演示
 tests/test_layers.py
+docs/semantic_frame.md  # SemanticFrame 字段说明
 ```
