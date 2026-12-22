@@ -52,6 +52,9 @@ ANSWER_TEMPLATES: dict[str, tuple[str, list[str]]] = {
     "query_bill": ("bill_summary", ["bill_amount", "due_date"]),
     "query_limit": ("limit_summary", ["available_limit", "total_limit"]),
     "apply_refund": ("refund_submitted", ["refund_amount"]),
+    "query_refund_progress": ("refund_progress", ["status"]),
+    # Subject-derived template: card tail comes from the task subject, no tool facts.
+    "report_loss": ("loss_reported", []),
 }
 
 
@@ -313,7 +316,7 @@ class DecisionLayer:
             except KeyError:
                 continue
             refs.append(ref)
-        if not refs:
+        if fields and not refs:
             return None
         return Action(
             action="answer",
