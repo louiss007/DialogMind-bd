@@ -47,6 +47,16 @@ from .state_layer import (
     state_summary,
 )
 from .tools import MockTools, ToolError
+from .tts import (
+    MockTTS,
+    TTSCancelledError,
+    TTSChunk,
+    TTSError,
+    TTSStream,
+    TTSStreamError,
+    chunks_to_pcm,
+    synthesize_generation,
+)
 
 __all__ = [
     "ASRResult",
@@ -68,6 +78,7 @@ __all__ = [
     "Intent",
     "InvariantViolation",
     "MockASR",
+    "MockTTS",
     "MockTools",
     "Orchestrator",
     "OutputSegment",
@@ -76,6 +87,11 @@ __all__ = [
     "Slot",
     "Subject",
     "SubjectContext",
+    "TTSCancelledError",
+    "TTSChunk",
+    "TTSError",
+    "TTSStream",
+    "TTSStreamError",
     "Task",
     "ToolError",
     "ToolResult",
@@ -85,6 +101,8 @@ __all__ = [
     "apply_tool_result",
     "build_deepseek_components",
     "check_invariants",
+    "chunks_to_pcm",
     "replay",
     "state_summary",
+    "synthesize_generation",
 ]
