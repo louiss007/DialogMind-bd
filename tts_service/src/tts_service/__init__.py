@@ -1,14 +1,18 @@
 """Self-hosted streaming TTS service package (MVP)."""
 
 from .backends import (
+    CosyVoiceTTSBackend,
     MockTTSBackend,
     SherpaOnnxTTSBackend,
     TTSBackend,
+    load_cosyvoice,
     load_sherpa_tts,
+    make_cosyvoice_backend_factory,
     make_sherpa_backend_factory,
 )
 from .config import (
     DEFAULT_PUNCT_PAUSES_MS,
+    CosyVoiceConfig,
     MockBackendConfig,
     ServiceConfig,
     SherpaOnnxConfig,
@@ -31,6 +35,8 @@ from .protocol import TTSAudioChunk
 from .text_frontend import FrontendResult, TextFrontend, TextUnit
 
 __all__ = [
+    "CosyVoiceConfig",
+    "CosyVoiceTTSBackend",
     "DEFAULT_PUNCT_PAUSES_MS",
     "FrontendResult",
     "InProcessTTSStream",
@@ -53,4 +59,6 @@ __all__ = [
     "TextFrontend",
     "TextFrontendConfig",
     "TextUnit",
+    "load_cosyvoice",
+    "make_cosyvoice_backend_factory",
 ]

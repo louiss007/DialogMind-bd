@@ -23,6 +23,10 @@ def default_backend_factory(config: ServiceConfig) -> BackendFactory:
         from .backends.sherpa import make_sherpa_backend_factory
 
         return make_sherpa_backend_factory(config.sherpa)
+    if config.backend in ("cosyvoice", "cosyvoice2"):
+        from .backends.cosyvoice import make_cosyvoice_backend_factory
+
+        return make_cosyvoice_backend_factory(config.cosyvoice)
     raise ValueError(f"unknown backend: {config.backend}")
 
 

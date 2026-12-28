@@ -1,8 +1,8 @@
 # DialogMind-bd 项目交接文档
 
 > 更新时间：2026-12-28
-> 分支：`dev_zhengfu_20261222`（HEAD `e937abd 已接入真实 TTS 模型后端…`）
-> 注意：`master` 落后于本分支（缺少分层评测、DeepSeek 接入、ASR 服务、TTS 服务等提交），合并前需确认。
+> 分支：当前检出 `master`（HEAD `08ad7a6`，已合入 `dev_zhengfu_20261222` 到 PR #7）
+> 注意：CosyVoice 2 接入改动当前为工作区未提交状态；提交前确认目标分支（CLAUDE.md 记录开发分支为 `dev_zhengfu_20261222`）。
 
 ---
 
@@ -62,22 +62,29 @@ DialogMind-bd/
 
 - 文档：`tts_service/docs/technical_design.md`、`open_source_models.md`、`tts_service/README.md`
 - 模块（`tts_service/src/tts_service/`）：
-  - `config.py`（`ServiceConfig / MockBackendConfig / SherpaOnnxConfig / TextFrontendConfig`）
-  - `errors.py`、`audio.py`（polyphase 重采样 + PCM16）
+  - `config.py`（`ServiceConfig / MockBackendConfig / SherpaOnnxConfig / CosyVoiceConfig / TextFrontendConfig`）
+  - `errors.py`、`audio.py`（polyphase 重采样、`StreamingResampler` 跨分片状态化重采样 + PCM16）
   - `text_frontend.py`：禁止二次 TN（`enable_tn=true` 直接拒绝）、标点分句与停顿、发音词典最长匹配
   - `protocol.py`：`TTSAudioChunk`（元数据帧 + 二进制音频）
   - `engine.py`：`TTSSession` / `TTSServiceEngine`（逐段合成、lookahead 标记段末 `is_final`、`seq`、`atomic` 透传、cancel、会话管理）
-  - 后端：`backends/mock.py`（确定性静音 PCM16）、`backends/sherpa.py`（**真实 VITS 模型**，模型缓存/共享推理锁/单位文本 LRU 缓存、音色映射、重采样、音量/语速）
+  - 后端：`backends/mock.py`（确定性静音 PCM16）、`backends/sherpa.py`（**真实 VITS 模型**，模型缓存/共享推理锁/单位文本 LRU 缓存、音色映射、重采样、音量/语速）、`backends/cosyvoice.py`（**CosyVoice 2 原生流式**，zero_shot/instruct2/sft 音色、`add_zero_shot_spk` 音色缓存、`text_frontend=False` 禁二次 TN、`StreamingResampler` 24k→8k/16k、`speed!=1` 退回流式外语速路径）
   - `dialog_adapter.py`：`InProcessTTSStream`、`RemoteTTSStream`（WS 同步客户端）
   - `server.py`：FastAPI，`WS /v1/tts/stream`（配置→ready、segment→JSON 元数据+二进制音频、`cancel`→`cancelled`、`finish`→`done`）、`POST /v1/tts/synthesize`、`GET /healthz`、token 鉴权
-- 真实模型：`sherpa-onnx` 已安装，示例模型 `vits-piper-zh_CN-xiao_ya-medium-int8`（约 18MB ONNX，缓存 `~/.cache/tts_models/`）。
+- 真实模型 1：`sherpa-onnx` 已安装，示例模型 `vits-piper-zh_CN-xiao_ya-medium-int8`（约 18MB ONNX，缓存 `~/.cache/tts_models/`）。
   - ⚠️ 示例模型 MODEL_CARD 为 **Non-commercial use**，仅本地验证用；生产必须替换许可清晰模型或自研模型。
   - `configs/sherpa_onnx.json` 后端配置（`sample_rate=8000`，可改 16000）。
+- 真实模型 2：**CosyVoice 2**（FunAudioLLM，`iic/CosyVoice2-0.5B`，`backends/cosyvoice.py` + `configs/cosyvoice2.json`）。
+  - 仓库：`~/.cache/tts_models/CosyVoice`（`git clone --recursive`，含 `third_party/Matcha-TTS`）；模型：`~/.cache/tts_models/CosyVoice2-0.5B`（只下载推理必需文件约 3.8GB）；独立依赖环境：`~/.cache/tts_models/cosyvoice_venv`（以 `py311_deploy` 为 base 的 venv，补装 transformers==4.51.3、hyperpyyaml、conformer、diffusers、x-transformers、openai-whisper、soundfile、scipy、librosa、hydra-core/lightning/wetext 等）。
+  - 默认音色为 top-level zero_shot（`prompt_wav=asset/zero_shot_prompt.wav`，`prompt_text=希望你以后能够做的比我还好呦。`），`prepare` 时预注册音色（~0.26s）；`voices` 可按 voice 覆盖为 `instruct2`（自动补 `<|endofprompt|>`）或 `sft`。
+  - 关键约束：推理始终 `text_frontend=False`（禁止二次 TN）；CosyVoice2 流式路径忽略 `speed`，故 `speed!=1.0` 时走官方非流式语速路径；`torchaudio>=2.9` 的 torchcodec 依赖问题已由加载器的 `soundfile` 版 `load_wav` 兼容层规避。
+  - 实测（RTX 4090，8k 输出，fp16=false）：`cosyvoice_smoke.py` 3 分句 10.0s 音频 / 102 分片，冷启动（含模型加载）TTFB≈9.5–20.5s、总耗时≈12.4–23.4s（受冷加载波动影响）；热身后单分句首包≈0.86–1.16s、RTF≈0.27–0.55；模型首次加载 ≈9–20s。smoke WAV 经 Whisper-base 回听，尾号/金额/日期等关键实体正确；`fp16=true` 实测未明显提速，默认保持 false。
+  - ⚠️ 许可：仓库代码 Apache-2.0，权重与示例参考音色的商用许可须核对；不满足时替换授权音色或模型。
 - 联调/冒烟：
   - `tts_service/scripts/e2e_demo.py`（Mock 后端，服务端 ↔ DialogMind）
-  - `tts_service/scripts/sherpa_smoke.py`（真实模型，输出 WAV `/tmp/tts_sherpa_demo.wav`）
-  - 实测：3 分句 / 83 分片 / 8.2s 音频，生成 3.29s（RTF≈0.40，含首次模型加载），TTFB≈2.14s；经 FunASR 回听关键实体（尾号/金额/日期）正确。
-- 测试：`tts_service/tests/` 共 **30 个**（`test_tts_service.py` 20、`test_sherpa_backend.py` 10）。
+  - `tts_service/scripts/sherpa_smoke.py`（sherpa 真实模型，输出 `/tmp/tts_sherpa_demo.wav`）
+  - `tts_service/scripts/cosyvoice_smoke.py`（CosyVoice 2 真实模型，输出 `/tmp/tts_cosyvoice_demo.wav`；须用 cosyvoice 环境 python 运行）
+  - sherpa 实测：3 分句 / 83 分片 / 8.2s 音频，生成 3.29s（RTF≈0.40，含首次模型加载），TTFB≈2.14s；经 FunASR 回听关键实体（尾号/金额/日期）正确。
+- 测试：`tts_service/tests/` 共 **47 个**（`test_tts_service.py` 20、`test_sherpa_backend.py` 10、`test_cosyvoice_backend.py` 17）。
 
 ---
 
@@ -86,7 +93,7 @@ DialogMind-bd/
 ```bash
 python3 -m unittest discover -s tests                 # 70 tests OK（dialog_brain）
 python3 -m unittest discover -s asr_service/tests     # 34 tests OK
-python3 -m unittest discover -s tts_service/tests     # 30 tests OK
+python3 -m unittest discover -s tts_service/tests     # 47 tests OK
 python3 eval_demo.py                                  # 11 scenarios / 18 turns / 26 metrics PASS
 ```
 
@@ -97,35 +104,31 @@ python3 eval_demo.py                                  # 11 scenarios / 18 turns 
 4. Mock ASR 流（`asr_demo.py`）
 5. 真实 TTS → FunASR 服务端 → WebSocket → DialogMind（`asr_service/scripts/e2e_demo.py --tts`）
 6. DialogMind 生成 → TTS 服务端（Mock / sherpa-onnx 真实模型）→ 音频分片/WAV（`tts_service/scripts/e2e_demo.py`、`sherpa_smoke.py`）
+7. DialogMind 生成 → TTS 服务端（CosyVoice 2 真实模型，GPU 原生流式）→ 8k PCM 分片/WAV（`tts_service/scripts/cosyvoice_smoke.py`）
 
 ---
 
 ## 5. Git 与未提交内容
 
-- 当前分支：`dev_zhengfu_20261222`（与 origin 同步到 `e937abd`；`master` 落后多个提交，勿直接按 master 判断现状）。
-- 工作区有未提交修改：
-  ```
-   M tts_service/README.md
-  ?? tts_service/docs/open_source_models.md
-  ?? docs/handoff.md
-  ```
-  其余近期文档与代码已提交（`182a83d`、`f07f7de`、`9507f48`、`b105e53`、`2c4b3aa`、`e937abd`）。
-- 环境依赖（本机已具备）：Python 3.13、numpy/scipy/torch/onnxruntime、fastapi/uvicorn/websockets/httpx、funasr 1.5.0、modelscope、sherpa-onnx、soundfile。
+- 当前分支：`master`（HEAD `08ad7a6` 已包含此前所有文档与 TTS/ASR 提交；本地 `dev_zhengfu_20261222` 指向 `f84bea8`）。
+- 工作区有未提交的 CosyVoice 2 接入改动（见下条）；此前交接文档已随 PR #7 合入。
+- 环境依赖（本机已具备）：Python 3.13（主测试，numpy/scipy/fastapi/uvicorn/websockets/httpx 已重新安装）、`~/.cache/tts_models/cosyvoice_venv`（CosyVoice 2 推理：torch 2.10+cu128/torchaudio/transformers 4.51.3/onnxruntime/modelscope 等）、`py311_deploy`（base）。sherpa-onnx/funasr 模型缓存当前不在本机（如需复现旧链路需重新下载/安装）。
+- 未提交改动（CosyVoice 2 接入，位于 `master` 工作区）：`tts_service/src/tts_service/{config.py,audio.py,engine.py,__init__.py}`、`tts_service/src/tts_service/backends/{__init__.py,cosyvoice.py}`、`tts_service/configs/cosyvoice2.json`、`tts_service/scripts/cosyvoice_smoke.py`、`tts_service/tests/test_cosyvoice_backend.py`、README/CLAUDE/文档。
 
 ---
 
 ## 6. 后续推进清单（按优先级）
 
 ### P0：收尾与规范
-1. 提交当前未提交文档（`tts_service/docs/open_source_models.md`、`README`、本 `docs/handoff.md`）；
-2. 明确目标分支策略（是否把 `dev_zhengfu_20261222` 合入 `master` 或继续在开发分支迭代）；
+1. 提交 CosyVoice 2 接入改动（代码/测试/配置/脚本/文档，见第 5 节）；
+2. 明确目标分支策略（`CLAUDE.md` 记录开发分支为 `dev_zhengfu_20261222`，当前检出 `master`，提交前确认）；
 3. 确认模型许可：替换/确认 FunASR 与 TTS 模型的商用许可（当前 TTS 示例模型非商用）。
 
 ### P1：TTS 侧（接入顺序第 3–5 步）
 1. **PlaybackController**：按 `TTSChunk.segment_index/atomic/turn_id` 播放；遵守 `atomic=true` 不可打断，`atomic=false` 处响应 barge-in；调用 `TTSStream.cancel()` 并丢弃后续分片；
 2. **与 ASR 协同**：TTS 播放期间 AEC 回声消除 / 半双工门控 / 播放参考信号，避免自播被 ASR 识别；
 3. **服务优化**：模型启动预热（当前首包 TTFB 含模型懒加载约 2s）、固定话术音频缓存（澄清/转人工/工具错误；事实句不可缓存）、8k/16k Opus/G.711 编码、并发压测与监控；
-4. **模型扩展**：`SherpaOnnxTTSBackend` 目前只支持 VITS 配置，按需扩展 Matcha/Kokoro/ZipVoice 或新增 CosyVoice 等后端；
+4. **模型扩展**：已完成 **CosyVoice 2** 后端（`CosyVoiceTTSBackend`，原生流式，见第 3 节）；`SherpaOnnxTTSBackend` 仍只支持 VITS 配置，按需扩展 Matcha/Kokoro/ZipVoice；CosyVoice 2 还需：预热模型池、金融发音评测集、确认权重/参考音色商用许可、评估 JIT/fp16/TRT 降首包延迟；
 5. **发音评测集**：金额/费率/尾号/日期/术语专项 + ASR 回环评测；微调或替换许可合规模型。
 
 ### P1：ASR 侧
@@ -149,7 +152,12 @@ python3 eval_demo.py                                  # 11 scenarios / 18 turns 
 - **协议 ack**：ASR WebSocket 每个二进制音频块后发送 `{"type":"ack"}`，`RemoteASRStream` 依赖它判断本块结果结束；TTS WebSocket 是 `JSON 元数据帧 + 二进制音频帧` 成对发送。
 - **TTS cancel**：服务端 `cancel` 通过 `session.cancel()` 事件在 chunk 间检查停止并返回 `cancelled`；`atomic` 是否可打断由未来 PlaybackController 决定，服务端只透传标记。
 - **禁止二次 TN**：TTS 文本前端拒绝 `enable_tn=true`；ASR 侧 `repair_asr()` 词表必须等长替换，否则槽位 `span` 失效。
-- **模型懒加载**：FunASR 和 sherpa-onnx 模型均在首次使用时加载（FunASR ~2–30s 首次下载/加载，sherpa ~1s），生产需预热池。
+- **模型懒加载**：FunASR、sherpa-onnx 与 CosyVoice 2 模型均在首次使用时加载（CosyVoice 首次加载+音色注册 ~9–20s，热身后单分句首包 ~0.9–1.2s），生产需预热池。
+- **CosyVoice 2 踩坑**：
+  - 必须传 `text_frontend=False`，否则 CosyVoice 自己的 wetext/ttsfrd 会对已口语化文本二次 TN；本机 wetext 初始化会被 ModelScope 403 打断并打印 “no frontend is avaliable”，但后端强制关闭 TN，不影响合成；
+  - `torchaudio>=2.9` 的 `torchaudio.load(..., backend='soundfile')` 走 torchcodec，缺少 libavdevice.so.58 会报错；后端加载器已用 `soundfile` 实现兼容版 `load_wav`；
+  - CosyVoice 2 流式 `stream=True` 不支持 `speed`，后端在 `speed!=1.0` 时退回非流式语速路径；流式输出块需状态化重采样（`StreamingResampler`）以免块边界失真；
+  - 主测试环境 `python3`（py313）无需安装 torch；真实 CosyVoice 推理必须用 `~/.cache/tts_models/cosyvoice_venv/bin/python`；`cosyvoice_smoke.py` 会检查 torch 并给出安装提示。
 - **网络与模型缓存**：本机已缓存 FunASR 模型（~/.cache/modelscope/...）与 sherpa 模型（~/.cache/tts_models/...）；换机器需重新下载或配置 `funasr.model_path` / `TTS_SHERPA_MODEL_DIR`。
 - **uvicorn 警告**：使用 `ws="websockets"` 会有 websockets legacy DeprecationWarning，不影响功能。
 - **密钥**：`DEEPSEEK_API_KEY` 仅从环境变量读取，未写入仓库；不要在日志/文档中输出密钥。

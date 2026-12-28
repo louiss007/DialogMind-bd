@@ -64,13 +64,37 @@ class SherpaOnnxConfig:
 
 
 @dataclass
+class CosyVoiceConfig:
+    """Config for the CosyVoice 2 real TTS backend.
+
+    ``voices`` maps a voice id to a per-voice profile overriding the top-level
+    ``prompt_wav`` / ``prompt_text`` / ``instruct_text`` / ``mode`` /
+    ``zero_shot_spk_id`` fields. Relative paths resolve against ``repo_dir``.
+    """
+
+    repo_dir: str = ""  # CosyVoice checkout (cosyvoice/ + third_party/Matcha-TTS)
+    model_dir: str = ""  # local model dir or ModelScope model id
+    prompt_wav: str = ""  # reference audio for zero-shot / instruct2
+    prompt_text: str = ""  # transcript of prompt_wav for zero-shot
+    instruct_text: str = ""  # if set, uses inference_instruct2
+    voices: dict[str, dict[str, Any]] = field(default_factory=dict)
+    fp16: bool = False
+    load_jit: bool = False
+    load_trt: bool = False
+    stream: bool = True
+    chunk_ms: float = 100.0
+    cache_size: int = 32
+
+
+@dataclass
 class ServiceConfig:
     sample_rate: int = 8000
     encoding: str = "pcm_s16le"
     default_voice: str = "female_service_01"
-    backend: str = "mock"  # mock | sherpa_onnx
+    backend: str = "mock"  # mock | sherpa_onnx | cosyvoice
     mock: MockBackendConfig = field(default_factory=MockBackendConfig)
     sherpa: SherpaOnnxConfig = field(default_factory=SherpaOnnxConfig)
+    cosyvoice: CosyVoiceConfig = field(default_factory=CosyVoiceConfig)
     text: TextFrontendConfig = field(default_factory=TextFrontendConfig)
     lexicon: dict[str, str] = field(default_factory=dict)
     chunk_delay_ms: float = 0.0  # optional pacing between streamed chunks
@@ -82,6 +106,12 @@ class ServiceConfig:
     def from_dict(cls, data: dict[str, Any]) -> "ServiceConfig":
         mock_data = dict(data.get("mock") or {})
         sherpa_data = dict(data.get("sherpa") or {})
+        cosyvoice_data = dict(data.get("cosyvoice") or {})
+        if "voices" in cosyvoice_data:
+            cosyvoice_data["voices"] = {
+                str(k): dict(v or {})
+                for k, v in dict(cosyvoice_data["voices"] or {}).items()
+            }
         text_data = dict(data.get("text") or {})
         pauses = text_data.pop("pause_ms_by_punct", None)
         text_cfg = TextFrontendConfig(**text_data)
@@ -96,6 +126,7 @@ class ServiceConfig:
             backend=data.get("backend", "mock"),
             mock=MockBackendConfig(**mock_data),
             sherpa=SherpaOnnxConfig(**sherpa_data),
+            cosyvoice=CosyVoiceConfig(**cosyvoice_data),
             text=text_cfg,
             lexicon={str(k): str(v) for k, v in (data.get("lexicon") or {}).items()},
             chunk_delay_ms=float(data.get("chunk_delay_ms", 0.0)),
@@ -133,4 +164,8 @@ class ServiceConfig:
             cfg.chunk_delay_ms = float(os.environ["TTS_CHUNK_DELAY_MS"])
         if os.environ.get("TTS_SHERPA_MODEL_DIR"):
             cfg.sherpa.model_dir = os.environ["TTS_SHERPA_MODEL_DIR"].strip()
+        if os.environ.get("TTS_COSYVOICE_REPO_DIR"):
+            cfg.cosyvoice.repo_dir = os.environ["TTS_COSYVOICE_REPO_DIR"].strip()
+        if os.environ.get("TTS_COSYVOICE_MODEL_DIR"):
+            cfg.cosyvoice.model_dir = os.environ["TTS_COSYVOICE_MODEL_DIR"].strip()
         return cfg
