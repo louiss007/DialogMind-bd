@@ -1,6 +1,6 @@
 # 开源 TTS 流式模型选型与接入说明
 
-> 适用于 `tts_service` 自研 TTS 模块服务（当前已接入 sherpa-onnx VITS 后端，可继续替换/扩展其他模型）
+> 适用于 `tts_service` 自研 TTS 模块服务（当前已接入 sherpa-onnx VITS 与 CosyVoice 2 两种后端，可继续替换/扩展其他模型）
 
 ## 一、先区分“流式”的含义
 
@@ -16,7 +16,7 @@
 | **Matcha-TTS（icefall zh-baker）** | 分块流式（flow-matching，非自回归） | ✅ 中文，需配 vocoder（如 vocos） | CPU/GPU | 中高：sherpa-onnx 支持 Matcha 配置 | 代码 Apache/MIT（核对） |
 | **Kokoro** | 很轻量（~82M），快速分块 | ✅ 多语种含中文（音色/中文效果按版本核对） | CPU 可实时 | 高：sherpa-onnx 支持 Kokoro 配置 | Apache-2.0（核对权重） |
 | **ZipVoice / ZipVoice-distill**（k2-fsa） | 流式/分块（zero-shot 声音克隆，distill int8 约 109MB） | ✅ 中英 | CPU/GPU | 高：sherpa-onnx 已含 Zipvoice 配置；需要参考音频做 zero-shot | 核对模型/训练数据许可 |
-| **CosyVoice / CosyVoice 2**（FunAudioLLM，阿里） | ✅ 原生流式（chunked flow-matching），首包延迟表现好 | ✅ 中文强，zero-shot 克隆、情感/方言 | GPU 为主（CPU 慢） | 中：新写 `CosyVoiceBackend`，实现 `synthesize_unit` 流式 yield；接口无需改上层 | 仓库 Apache-2.0（核对具体权重许可） |
+| **CosyVoice / CosyVoice 2**（FunAudioLLM，阿里） | ✅ 原生流式（chunked flow-matching），首包延迟表现好 | ✅ 中文强，zero-shot 克隆、情感/方言 | GPU 为主（CPU 慢） | ✅ **已接入**：`backends/cosyvoice.py`（`CosyVoiceTTSBackend`，`configs/cosyvoice2.json`、`scripts/cosyvoice_smoke.py`，已用 `CosyVoice2-0.5B` 跑通 8k 流式端到端） | 仓库 Apache-2.0（核对具体权重许可） |
 | **IndexTTS / IndexTTS2** | 部分支持流式/分块（按版本） | ✅ 中文 zero-shot、情感控制表现好 | GPU | 中：独立后端适配 | 核对仓库与模型许可 |
 | **GPT-SoVITS** | 实时推理可做分块流式（GPU） | ✅ 中文强、few-shot 音色克隆 | GPU（CPU 较慢） | 中：包一层后端，加载参考音频 | 代码 MIT（核对权重/数据集许可） |
 | **Fish Speech / OpenAudio** | 支持流式推理（需核对版本） | ✅ 中文质量高 | GPU | 中 | 权重常见非商用/限制条款，务必核对 |
@@ -35,11 +35,12 @@
   - **ZipVoice-distill**（zero-shot，适合多音色/克隆）
 - 优先试 `vits-melo-tts-zh_en` / `matcha-icefall-zh-baker` / `zipvoice-distill-zh-en-emilia`，重点评估：中文自然度、金额/尾号/日期读法、8k 电话输出、CPU RTF、首包延迟。sherpa-onnx 的模型清单与许可在发布页/模型卡中，商用前逐个确认。
 
-### 2. 追求更高自然度/真流式 → CosyVoice 2（推荐方向）
+### 2. 追求更高自然度/真流式 → CosyVoice 2（已接入）
 
-- 中文效果与流式能力较均衡，支持 zero-shot 音色；
+- 中文效果与流式能力较均衡，支持 zero-shot / instruct2 / sft 音色；
 - 需要 GPU，推理依赖较重（安装/显存/模型下载约 GB 级）；
-- 接入方式：新建 `CosyVoiceBackend` 实现 `TTSBackend.synthesize_unit`（或用其流式 API 在 `synthesize_unit` 内 yield 音频分片），`tts_service` 的引擎/协议/DialogMind 适配层不用改。
+- 已实现 `CosyVoiceTTSBackend`（`backends/cosyvoice.py`）：实现 `TTSBackend.synthesize_unit` 内逐块 yield 原生流式音频；`configs/cosyvoice2.json` 配置 `repo_dir/model_dir/prompt_wav/prompt_text` 与 `voices` 音色覆盖；`scripts/cosyvoice_smoke.py` 输出 8k WAV。
+- 实现要点：始终传 `text_frontend=False` 禁止 CosyVoice 二次 TN；`add_zero_shot_spk` 预缓存音色特征；`StreamingResampler` 跨输出块连续重采样 24k→8k/16k；`speed != 1.0` 时退回官方非流式语速路径；内置 `soundfile` 版 `load_wav` 兼容 torchaudio≥2.9。
 
 ### 3. 需要强声音克隆/定制音色 → GPT-SoVITS / ZipVoice / CosyVoice
 
@@ -60,4 +61,5 @@
 
 ## 五、后续工作
 
-选定目标模型后，可新增对应 `TTSBackend` 适配器与配置，并跑通 `scripts/e2e_demo.py` 风格的端到端联调与发音/延迟评测。
+- CosyVoice 2 已接入并跑通 8k 流式端到端；仍需补充金融发音评测集（金额/费率/尾号/日期）、确认 `CosyVoice2-0.5B` 权重与参考音色的商用许可、预热模型池与尝试 `load_jit`/`fp16`/TRT 降低首包延迟；
+- 其他模型（sherpa-onnx 生态扩展、MeloTTS、Matcha、ZipVoice 等）可沿用同一 `TTSBackend` 接口按需接入并对比延迟/自然度/许可。

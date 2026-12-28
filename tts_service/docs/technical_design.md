@@ -279,7 +279,7 @@
 | 0（已完成） | DialogMind 侧 TTS 契约 + MockTTS + 链路 | `dialog_brain/tts.py`、`tts_demo.py`、`tests/test_tts.py`（10 个测试） |
 | 1（文本前端/骨架已完成） | 离线 TTS 基线 + 文本前端/评测集 | 已实现 `TextFrontend`（禁二次 TN、分句停顿、发音词典）+ `MockTTSBackend`；真实模型与评测集待做 |
 | 2（MVP 已完成） | 流式服务 MVP（WebSocket + 分片音频 + cancel + 8k/16k） | 已实现 `tts_service/src/tts_service/`：引擎、WS/HTTP 服务、`RemoteTTSStream`/`InProcessTTSStream`、20 个测试、`scripts/e2e_demo.py` |
-| 3（真实后端已接入） | 领域优化（金融词典、多音字、韵律、自然度） | 已接入 sherpa-onnx VITS 真实 TTS 后端（`backends/sherpa.py`、`configs/sherpa_onnx.json`、`scripts/sherpa_smoke.py`）；示例模型许可/领域微调/自然度评测待做 |
+| 3（真实后端已接入） | 领域优化（金融词典、多音字、韵律、自然度） | 已接入 sherpa-onnx VITS（`backends/sherpa.py`、`configs/sherpa_onnx.json`、`scripts/sherpa_smoke.py`）与 CosyVoice 2（`backends/cosyvoice.py`、`configs/cosyvoice2.json`、`scripts/cosyvoice_smoke.py`）真实 TTS 后端；模型许可/领域微调/自然度评测待做 |
 | 4 | PlaybackController：atomic 打断 + 与 ASR/AEC 协同 + 固定话术缓存 | 端到端语音交互演示 |
 | 5 | 压测、灰度、监控告警、fallback 与回滚 | 上线运行方案 |
 
