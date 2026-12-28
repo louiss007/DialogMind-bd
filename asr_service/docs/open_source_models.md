@@ -58,4 +58,5 @@
 - 配置 `asr_service/configs/funasr.json`；
 - 测试 `asr_service/tests/test_funasr_backend.py`（8 个，mock 模型 + 引擎/DialogMind 集成）；
 - 真实模型冒烟 `asr_service/scripts/funasr_smoke.py`：已用 ModelScope `paraformer-zh-streaming` 示例音频（降采样到 8k 电话采样率再经引擎识别）验证，输出与期望文本完全一致；
+- 服务端 ↔ 对话大脑联调 `asr_service/scripts/e2e_demo.py --tts`：已用 macOS TTS 合成两轮金融客服话术 → FunASR 服务端（WebSocket） → `RemoteASRStream` → `Orchestrator` 全链路验证，两轮均正确识别并完成账单播报（t1 suspended / t2 active）；
 - 已知限制：FunASR 流式不返回句级置信度（使用 `default_confidence`）；CPU 上 RTF 约 0.8–1.1，final flush 约 1s/句，生产需 GPU 或更小模型。

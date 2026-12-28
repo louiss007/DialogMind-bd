@@ -32,6 +32,21 @@ class RecognitionResult:
             "provider": self.provider,
         }
 
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "RecognitionResult":
+        is_final = data.get("is_final")
+        if is_final is None:
+            is_final = data.get("type") == "final"
+        return cls(
+            session_id=str(data.get("session_id", "")),
+            turn_id=str(data.get("turn_id", "")),
+            text=str(data.get("text", "")),
+            confidence=float(data.get("confidence", 0.0)),
+            is_final=bool(is_final),
+            timestamps=list(data.get("timestamps") or []),
+            provider=str(data.get("provider", "self_hosted")),
+        )
+
     def to_dialog_brain_result(self):
         """Convert to dialog_brain.asr.ASRResult (lazy import keeps service standalone)."""
         from dialog_brain.asr import ASRResult

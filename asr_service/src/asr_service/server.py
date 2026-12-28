@@ -65,6 +65,9 @@ def create_app(
                         session = eng.create_session(session_id)
                     for result in session.push_audio(message["bytes"]):
                         await websocket.send_json(result.to_dict())
+                    # Per-audio-chunk delimiter so synchronous clients know
+                    # when all results for this chunk have been delivered.
+                    await websocket.send_json({"type": "ack"})
                     continue
 
                 if message.get("text") is None:

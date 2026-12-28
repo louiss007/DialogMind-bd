@@ -22,6 +22,8 @@ python3 -m unittest discover -s tests -v
 python3 -m unittest discover -s asr_service/tests -v   # 自研 ASR 服务测试
 python3 asr_service/scripts/demo_stream.py             # 自研 ASR 流式演示
 python3 asr_service/scripts/funasr_smoke.py            # FunASR 真实模型冒烟（需 funasr）
+python3 asr_service/scripts/e2e_demo.py                # ASR 服务端 ↔ 对话大脑联调（scripted）
+python3 asr_service/scripts/e2e_demo.py --tts          # 同上，TTS + FunASR 真实模型
 ```
 
 ## 目录
