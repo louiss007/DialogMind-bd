@@ -44,6 +44,23 @@ class OnnxModelConfig:
 
 
 @dataclass
+class FunASRModelConfig:
+    """Config for the FunASR Paraformer streaming backend."""
+
+    model: str = "paraformer-zh-streaming"
+    model_path: Optional[str] = None  # local directory override; if None use model hub id
+    device: str = "cpu"
+    chunk_size: list[int] = field(default_factory=lambda: [0, 10, 5])
+    encoder_chunk_look_back: int = 4
+    decoder_chunk_look_back: int = 1
+    target_sample_rate: int = 16000
+    default_confidence: float = 0.85
+    disable_update: bool = True
+    hub: Optional[str] = None  # "ms" | "hf"
+    log_level: str = "ERROR"
+
+
+@dataclass
 class ServiceConfig:
     sample_rate: int = 8000
     encoding: str = "pcm_s16le"
@@ -53,9 +70,10 @@ class ServiceConfig:
     enable_punctuation: bool = False
     vad: VADConfig = field(default_factory=VADConfig)
     feature: FbankConfig = field(default_factory=FbankConfig)
-    backend: str = "scripted"  # scripted | onnx
+    backend: str = "scripted"  # scripted | onnx | funasr
     scripted_utterances: list[dict[str, Any]] = field(default_factory=list)
     onnx: OnnxModelConfig = field(default_factory=OnnxModelConfig)
+    funasr: FunASRModelConfig = field(default_factory=FunASRModelConfig)
     auth_token: Optional[str] = None
     max_session_idle_s: float = 30.0
     provider_name: str = "self_hosted"
@@ -65,6 +83,7 @@ class ServiceConfig:
         vad_data = dict(data.get("vad") or {})
         feature_data = dict(data.get("feature") or {})
         onnx_data = dict(data.get("onnx") or {})
+        funasr_data = dict(data.get("funasr") or {})
         sample_rate = int(data.get("sample_rate", 8000))
         feature_data.setdefault("sample_rate", sample_rate)
         return cls(
@@ -79,6 +98,7 @@ class ServiceConfig:
             backend=data.get("backend", "scripted"),
             scripted_utterances=list(data.get("scripted_utterances") or []),
             onnx=OnnxModelConfig(**onnx_data),
+            funasr=FunASRModelConfig(**funasr_data),
             auth_token=data.get("auth_token"),
             max_session_idle_s=float(data.get("max_session_idle_s", 30.0)),
             provider_name=data.get("provider_name", "self_hosted"),
@@ -105,4 +125,10 @@ class ServiceConfig:
             cfg.onnx.model_path = os.environ["ASR_MODEL_PATH"].strip()
         if os.environ.get("ASR_VOCAB_PATH"):
             cfg.onnx.vocab_path = os.environ["ASR_VOCAB_PATH"].strip()
+        if os.environ.get("ASR_FUNASR_MODEL"):
+            cfg.funasr.model = os.environ["ASR_FUNASR_MODEL"].strip()
+        if os.environ.get("ASR_FUNASR_MODEL_PATH"):
+            cfg.funasr.model_path = os.environ["ASR_FUNASR_MODEL_PATH"].strip()
+        if os.environ.get("ASR_FUNASR_DEVICE"):
+            cfg.funasr.device = os.environ["ASR_FUNASR_DEVICE"].strip()
         return cfg

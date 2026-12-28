@@ -3,19 +3,23 @@
 自研 ASR 模块服务（独立目录，与 `dialog_brain/` 松耦合，通过 `DialogMindASRStream` 对接）。
 
 - 技术方案文档：[`docs/technical_design.md`](docs/technical_design.md)
+- 开源流式模型选型：[`docs/open_source_models.md`](docs/open_source_models.md)
 - 对接契约：实现 `ASRStream` / `ASRResult`（见 `dialog_brain/asr.py`），只向对话大脑输出 final 结果。
-- 当前状态：MVP 已落地（音频前端 + VAD + 解码 + 流式引擎 + WebSocket/HTTP 服务 + Scripted/ONNX CTC 后端 + DialogMind 适配器）。真实自研模型尚未训练接入。
+- 当前状态：MVP 已落地，并已接入 **FunASR `paraformer-zh-streaming`** 真实流式模型（Scripted / ONNX CTC / FunASR 三种后端可选）。真实自研模型训练仍未开始。
 
 ## 已实现模块
 
 ```
 asr_service/
   docs/technical_design.md   # 技术方案
+  docs/open_source_models.md # 开源流式模型选型
   configs/
     default.json             # 默认服务配置（scripted 后端演示脚本）
+    funasr.json              # FunASR paraformer-zh-streaming 配置
     hotwords_finance.txt     # 金融领域热词示例
   scripts/
-    demo_stream.py           # 流式识别演示（合成音频 → partial/final）
+    demo_stream.py           # 流式识别演示（scripted + 合成音频）
+    funasr_smoke.py          # FunASR 真实模型冒烟（需 pip install funasr）
   src/asr_service/
     config.py                # 配置 dataclass / JSON / env 加载
     audio.py                 # PCM16 编解码、线性重采样
@@ -25,28 +29,34 @@ asr_service/
     calibration.py           # 置信度温度校准 + ECE
     postprocess.py           # 文本归一化 + 可选 ITN（金额/尾号/日期）
     protocol.py              # RecognitionResult 协议 + 转 DialogMind ASRResult
-    engine.py                # ASRSession / ASREngine（VAD→特征→后端→后处理）
+    engine.py                # ASRSession / ASREngine（VAD→特征/原始音频→后端→后处理）
     backends/
-      base.py                # StreamingBackend Protocol
+      base.py                # StreamingBackend / RawAudioStreamingBackend Protocol
       scripted.py            # 确定性脚本后端（测试/演示/离线评测）
       onnx_ctc.py            # ONNX Runtime 流式 CTC 后端（stateless chunk 模型包装）
+      funasr.py              # FunASR paraformer-zh-streaming 适配器（原始音频入口）
     dialog_adapter.py        # DialogMindASRStream：ASRStream 实现（进程内）
     server.py                # FastAPI：WS /v1/asr/stream、HTTP /v1/asr/transcribe、/healthz
   tests/
     test_asr_service.py      # 24 个测试
+    test_funasr_backend.py   # 8 个测试（mock 模型 + 引擎/DialogMind 集成）
 ```
 
 ## 运行
 
 ```bash
-# 单元/集成测试（24 个）
+# 单元/集成测试（32 个）
 python3 -m unittest discover -s asr_service/tests -v
 
 # 流式识别演示（scripted 后端 + 合成音频）
 python3 asr_service/scripts/demo_stream.py
 
-# 启动服务（默认 scripted 后端；ASR_CONFIG 指定配置）
-ASR_CONFIG=asr_service/configs/default.json PYTHONPATH=asr_service/src \
+# FunASR 真实模型冒烟（首次会自动下载 ~840MB 模型到 ModelScope 缓存）
+pip install funasr
+python3 asr_service/scripts/funasr_smoke.py [可选 16k wav 路径]
+
+# 启动服务（FunASR 后端；scripted 用 configs/default.json）
+ASR_CONFIG=asr_service/configs/funasr.json PYTHONPATH=asr_service/src \
   python3 -m asr_service
 # 或: PYTHONPATH=asr_service/src uvicorn asr_service.server:app --port 8080
 ```
@@ -69,6 +79,15 @@ from asr_service import DialogMindASRStream, ServiceConfig
 stream = DialogMindASRStream(ServiceConfig.load("asr_service/configs/default.json"))
 turns = orchestrator.consume_asr_stream(stream, audio_chunks)
 ```
+
+## FunASR 后端说明
+
+- 模型：`paraformer-zh-streaming`（ModelScope `iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online`）；
+- 输入：引擎将 20ms 原始音频帧交给 `FunASRBackend`（`requires_raw_audio = True`），后端按会话采样率重采样到 16k，并按官方公式 `chunk_size[1] * 960` 攒 chunk 调用 `model.generate(cache=..., is_final=...)`；
+- 输出：FunASR 每块返回**增量文本**，后端负责累加（同时兼容累计式输出）；partial 粒度受 `chunk_size` 控制（默认 `[0, 10, 5]` ≈ 600ms）；
+- 置信度：FunASR 流式结果不返回句级置信度，当前使用 `funasr.default_confidence`（默认 0.85）；如需校准需从模型导出 token 得分，再接入 `ConfidenceCalibrator`；
+- 性能：CPU 上 paraformer-large 单流 RTF 约 0.8–1.1，final flush 较慢（约 1s/句），生产建议 GPU 或更小模型；
+- 模型在首次使用时按配置自动从 ModelScope 下载并缓存；`model_path` 可指向本地模型目录。
 
 ## 接入真实模型
 

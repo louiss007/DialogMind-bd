@@ -2,5 +2,7 @@ numpy>=2.0
 fastapi>=0.115
 uvicorn>=0.44
 httpx>=0.28
-# optional: real CTC model backend
+# optional: FunASR paraformer-zh-streaming backend (pulls torch/modelscope deps)
+# funasr>=1.5
+# optional: real CTC ONNX model backend
 # onnxruntime>=1.24

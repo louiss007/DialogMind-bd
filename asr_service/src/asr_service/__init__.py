@@ -1,9 +1,17 @@
 """Self-hosted streaming ASR service package (MVP)."""
 
 from .audio import pcm16_bytes_to_float32, resample_linear
-from .backends import ScriptedBackend, ScriptedUtterance, StreamingBackend
+from .backends import (
+    FunASRBackend,
+    RawAudioStreamingBackend,
+    ScriptedBackend,
+    ScriptedUtterance,
+    StreamingBackend,
+    load_funasr_model,
+    make_funasr_backend_factory,
+)
 from .calibration import ConfidenceCalibrator, compute_ece
-from .config import FbankConfig, OnnxModelConfig, ServiceConfig, VADConfig
+from .config import FbankConfig, FunASRModelConfig, OnnxModelConfig, ServiceConfig, VADConfig
 from .decoder import CTCDecoder, Hypothesis
 from .dialog_adapter import DialogMindASRStream
 from .engine import ASREngine, ASRSession
@@ -21,9 +29,12 @@ __all__ = [
     "EnergyVAD",
     "FbankConfig",
     "FbankExtractor",
+    "FunASRBackend",
+    "FunASRModelConfig",
     "Hypothesis",
     "OnnxModelConfig",
     "PostProcessor",
+    "RawAudioStreamingBackend",
     "RecognitionResult",
     "ScriptedBackend",
     "ScriptedUtterance",
@@ -33,6 +44,8 @@ __all__ = [
     "VADEvent",
     "chinese_to_int",
     "compute_ece",
+    "load_funasr_model",
+    "make_funasr_backend_factory",
     "pcm16_bytes_to_float32",
     "resample_linear",
 ]
