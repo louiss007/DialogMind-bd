@@ -9,6 +9,7 @@ downward except the final spoken output):
     ④ Generation     -> GenerationResult (spoken segments + atomic flags + bindings)
 """
 
+from .asr import ASRResult, ASRStream, MockASR
 from .contracts import (
     Action,
     AuthInfo,
@@ -48,6 +49,8 @@ from .state_layer import (
 from .tools import MockTools, ToolError
 
 __all__ = [
+    "ASRResult",
+    "ASRStream",
     "Action",
     "AuthInfo",
     "DecisionLayer",
@@ -64,6 +67,7 @@ __all__ = [
     "GenerationResult",
     "Intent",
     "InvariantViolation",
+    "MockASR",
     "MockTools",
     "Orchestrator",
     "OutputSegment",

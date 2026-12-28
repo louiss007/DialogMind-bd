@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from time import perf_counter
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 from . import state_layer
+from .asr import ASRResult, ASRStream
 from .contracts import (
     MAX_TOOL_RETRIES,
     Action,
@@ -68,16 +69,24 @@ class Orchestrator:
         )
         self._turn_counter = 0
 
-    def handle_turn(self, text: str, turn_id: Optional[str] = None) -> TurnResult:
+    def handle_turn(
+        self,
+        text: str,
+        turn_id: Optional[str] = None,
+        asr: Optional[ASRResult] = None,
+    ) -> TurnResult:
         self._turn_counter += 1
-        turn_id = turn_id or f"t_{self._turn_counter}"
+        turn_id = turn_id or (asr.turn_id if asr is not None else None) or f"t_{self._turn_counter}"
         trace: list[dict[str, Any]] = []
         turn_start = perf_counter()
 
         # ------------------------------------------------------------ ① understand
         step = perf_counter()
         summary = state_summary(self.state)
-        frame = self.nlu.understand(text, summary, turn_id)
+        asr_confidence = asr.confidence if asr is not None else None
+        frame = self.nlu.understand(
+            text, summary, turn_id, asr_confidence=asr_confidence
+        )
         trace.append(
             {
                 "step": "①理解层",
@@ -87,6 +96,7 @@ class Orchestrator:
                     "subject": frame.subject.to_dict() if frame.subject else None,
                     "slots": [s.to_dict() for s in frame.slots],
                     "ambiguity": frame.ambiguity,
+                    "asr": frame.asr,
                 },
             }
         )
@@ -194,6 +204,34 @@ class Orchestrator:
             trace=trace,
             latency_ms=_ms(turn_start),
         )
+
+    # ------------------------------------------------------------------ ASR
+
+    def handle_asr_result(self, result: ASRResult) -> Optional[TurnResult]:
+        """Consume one ASR result. Partial results are ignored by the dialog brain."""
+        if not result.is_final:
+            return None
+        return self.handle_turn(result.text, turn_id=result.turn_id, asr=result)
+
+    def consume_asr_stream(
+        self, stream: ASRStream, audio_chunks: Iterable[bytes]
+    ) -> list[TurnResult]:
+        """Drive an ASRStream from audio chunks and process every final result."""
+        turns: list[TurnResult] = []
+        stream.start(self.state.session_id)
+        try:
+            for chunk in audio_chunks:
+                for asr_result in stream.push_audio(chunk):
+                    turn = self.handle_asr_result(asr_result)
+                    if turn is not None:
+                        turns.append(turn)
+            for asr_result in stream.finish_stream():
+                turn = self.handle_asr_result(asr_result)
+                if turn is not None:
+                    turns.append(turn)
+        finally:
+            stream.close()
+        return turns
 
     def _generate_answer_safe(
         self, action: Action, trace: list[dict[str, Any]]

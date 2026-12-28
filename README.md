@@ -17,7 +17,10 @@
 ```bash
 python3 demo.py                        # 复现文档中的端到端 trace
 python3 eval_demo.py                   # 运行分层评测（退出码 0=全部达标）
+python3 asr_demo.py                    # Mock ASR 流式演示
 python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s asr_service/tests -v   # 自研 ASR 服务测试
+python3 asr_service/scripts/demo_stream.py             # 自研 ASR 流式演示
 ```
 
 ## 目录
@@ -32,15 +35,21 @@ dialog_brain/
   generation.py     # ④ 生成层（模板 + 断言）
   evaluation.py     # 分层评测框架（metrics + 阈值 + 报告）
   llm.py            # DeepSeek 真实 LLM 适配器（理解/规划/生成）
+  asr.py            # ASR 契约（ASRResult/ASRStream）+ MockASR 回放适配器
   tools.py          # 确定性 mock 工具
-  orchestrator.py   # 串联四层并记录逐层 trace
+  orchestrator.py   # 串联四层并记录逐层 trace（含 ASR 流入口）
 demo.py             # 端到端 trace 演示
 eval_demo.py        # gold 场景集 + 评测入口
 llm_demo.py         # 真实 DeepSeek API 冒烟演示
+asr_demo.py         # Mock ASR 流式演示
 tests/test_layers.py
 tests/test_evaluation.py
 tests/test_llm.py
+tests/test_asr.py
 docs/semantic_frame.md  # SemanticFrame 字段说明
+docs/technical_design.md # 技术方案文档
+docs/asr_integration.md  # ASR 接入准备与改造指南
+asr_service/             # 自研 ASR 模块服务（独立目录，见其 docs/technical_design.md）
 ```
 
 ## 接入 DeepSeek（真实 LLM）
