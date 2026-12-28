@@ -6,7 +6,7 @@
 ## 目录结构
 
 ```
-dialog_brain/          # 四层对话大脑（纯标准库，根测试 83 个）
+dialog_brain/          # 四层对话大脑（纯标准库，根测试 87 个）
   contracts.py         # 四层数据契约 + 策略表（必填槽位/鉴权/信息增益/阈值）
   nlu.py               # ①理解层（规则 / 小模型 Protocol / LLM Protocol）
   state_layer.py       # ②状态层（纯函数、事件溯源、不变量、乐观锁）
@@ -15,6 +15,7 @@ dialog_brain/          # 四层对话大脑（纯标准库，根测试 83 个）
   asr.py               # ASRResult / ASRStream / MockASR
   tts.py               # TTSChunk / TTSStream / MockTTS / synthesize_generation
   playback.py          # PlaybackController（atomic 打断）+ EchoCoordinator（AEC/半双工/参考信号）
+  server.py            # 对话大脑 HTTP 服务（python3 -m dialog_brain；/healthz、/v1/dialog/turn）
   llm.py               # DeepSeek 适配器（理解/规划/生成）
   evaluation.py        # 分层评测指标
   orchestrator.py      # 串联四层 + 逐层 trace + ASR 流入口
@@ -22,7 +23,8 @@ asr_service/           # 自研 ASR 服务（src layout，测试 34 个）
   src/asr_service/     # 引擎、VAD、特征、解码、后端（scripted/onnx_ctc/funasr）、server、适配器
 tts_service/           # 自研 TTS 服务（src layout，测试 47 个）
   src/tts_service/     # 文本前端、引擎、后端（mock/sherpa_onnx）、server、适配器
-docs/                  # 技术方案、契约说明、接入指南、交接文档
+docs/                  # 技术方案、契约说明、接入指南、部署指南、交接文档
+scripts/               # 服务部署与启动脚本（deploy_asr/tts/dialog_brain/all.sh）
 tests/                 # dialog_brain 根测试
 ```
 
@@ -30,7 +32,7 @@ tests/                 # dialog_brain 根测试
 
 ```bash
 # 测试（三套分开跑）
-python3 -m unittest discover -s tests                # dialog_brain 83
+python3 -m unittest discover -s tests                # dialog_brain 87
 python3 -m unittest discover -s asr_service/tests    # ASR 服务 34
 python3 -m unittest discover -s tts_service/tests    # TTS 服务 47
 
@@ -47,9 +49,13 @@ python3 tts_service/scripts/e2e_demo.py              # TTS 服务（mock）↔ �
 python3 tts_service/scripts/sherpa_smoke.py          # sherpa-onnx 真实 TTS
 ~/.cache/tts_models/cosyvoice_venv/bin/python tts_service/scripts/cosyvoice_smoke.py  # CosyVoice 2 真实 TTS（GPU）
 
-# 启动服务
+# 启动服务（推荐用部署脚本，详见 docs/deployment.md）
+scripts/deploy_all.sh up       # asr -> tts -> dialog_brain；stop/status/restart/logs 同理
+scripts/deploy_asr.sh up       # 单服务；dialog_brain / tts 同名脚本
+# 手动启动
 ASR_CONFIG=asr_service/configs/funasr.json PYTHONPATH=asr_service/src python3 -m asr_service
 TTS_CONFIG=tts_service/configs/sherpa_onnx.json PYTHONPATH=tts_service/src python3 -m tts_service
+PYTHONPATH=. python3 -m dialog_brain
 ```
 
 ### 测试注意事项

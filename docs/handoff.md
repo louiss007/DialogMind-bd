@@ -1,8 +1,8 @@
 # DialogMind-bd 项目交接文档
 
 > 更新时间：2026-12-28
-> 分支：`dev_zhengfu_20261222`（HEAD `b9ba5ff`，已推送 CosyVoice 2 接入）
-> 注意：PlaybackController + EchoCoordinator 改动当前为工作区未提交状态。
+> 分支：`dev_zhengfu_20261222`（HEAD `d61493d`，已推送 CosyVoice 2 与 AEC 准备文档）
+> 注意：播放控制器提交、服务部署脚本与对话大脑 HTTP 服务改动当前为工作区未提交/后续提交状态。
 
 ---
 
@@ -15,9 +15,10 @@ DialogMind-bd/
 ├── dialog_brain/        # 四层对话大脑（纯标准库）
 ├── asr_service/         # 自研 ASR 服务（独立目录，src layout）
 ├── tts_service/         # 自研 TTS 服务（独立目录，src layout）
-├── docs/                # 总体方案/契约/接入指南/本交接文档
+├── docs/                # 总体方案/契约/接入指南/部署指南/本交接文档
+├── scripts/             # 服务部署与启动脚本（deploy_asr/tts/dialog_brain/all.sh）
 ├── demo.py / eval_demo.py / llm_demo.py / asr_demo.py / tts_demo.py / playback_demo.py
-├── tests/               # dialog_brain 测试（83 个）
+├── tests/               # dialog_brain 测试（87 个）
 ```
 
 ### 1.1 `dialog_brain` 四层架构
@@ -30,6 +31,7 @@ DialogMind-bd/
 - `orchestrator.py`：`handle_turn(text, turn_id, asr=ASRResult)`；`handle_asr_result()`（只处理 final）；`consume_asr_stream(stream, chunks)`；逐层 trace 与耗时。
 - 输入契约 `asr.py`：`ASRResult`、`ASRStream`、`MockASR`。
 - 输出契约 `tts.py`：`TTSChunk`、`TTSStream`、`MockTTS`、`synthesize_generation()`、`chunks_to_pcm()`。
+- 对话大脑服务 `server.py`：纯标准库 HTTP 服务（`python3 -m dialog_brain` 默认 `0.0.0.0:8070`）；`GET /healthz`、`POST /v1/dialog/turn`（按 `session_id` 维护 `Orchestrator` 并串行处理同会话请求，可选 `DIALOG_AUTH_TOKEN`）。
 - 播放控制 `playback.py`：`PlaybackController` 按 `turn_id/segment_index/atomic` 播放，`atomic=true` 插话延迟到该句 `is_final` 后停止、`atomic=false` 在 chunk 边界停止；停止时调用 `TTSStream.cancel()`、丢弃后续分片、记录 `PlaybackPosition` 审计信息。`EchoCoordinator` 提供 `aec`（播放参考信号进外部 AEC + mic 清洗 + ASR partial/final 触发 barge-in）、`half_duplex`（播放中及 `echo_tail_ms` 内静音门控）、`passthrough` 三模式，支持 `reference_callback` 与 `route_mic_frame()`。
 - 策略表 `contracts.py`：必填槽位、意图→工具、鉴权等级、信息增益、推断默认值、接受阈值、快路径等。
 
@@ -92,7 +94,7 @@ DialogMind-bd/
 ## 4. 当前验证状态
 
 ```bash
-python3 -m unittest discover -s tests                 # 83 tests OK（dialog_brain）
+python3 -m unittest discover -s tests                 # 87 tests OK（dialog_brain）
 python3 -m unittest discover -s asr_service/tests     # 34 tests OK
 python3 -m unittest discover -s tts_service/tests     # 47 tests OK
 python3 eval_demo.py                                  # 11 scenarios / 18 turns / 26 metrics PASS
@@ -107,6 +109,7 @@ python3 eval_demo.py                                  # 11 scenarios / 18 turns 
 6. DialogMind 生成 → TTS 服务端（Mock / sherpa-onnx 真实模型）→ 音频分片/WAV（`tts_service/scripts/e2e_demo.py`、`sherpa_smoke.py`）
 7. DialogMind 生成 → TTS 服务端（CosyVoice 2 真实模型，GPU 原生流式）→ 8k PCM 分片/WAV（`tts_service/scripts/cosyvoice_smoke.py`）
 8. Mock TTS/Mock ASR → `PlaybackController`（atomic 打断/延迟停止/审计位置）+ `EchoCoordinator`（AEC 参考信号与 mic 清洗、半双工门控、ASR partial 触发 barge-in）→ `playback_demo.py` 与 13 个单测
+9. 服务部署：`scripts/deploy_all.sh up` 启动 ASR(8080) + TTS(8090) + 对话大脑 HTTP 服务(8070) → `status`/`logs`/`stop`（见 `docs/deployment.md`）
 
 ---
 
@@ -114,7 +117,7 @@ python3 eval_demo.py                                  # 11 scenarios / 18 turns 
 
 - 当前分支：`dev_zhengfu_20261222`（HEAD `b9ba5ff` 接入 CosyVoice 2，已推送）。
 - 环境依赖（本机已具备）：Python 3.13（主测试，numpy/scipy/fastapi/uvicorn/websockets/httpx 已重新安装）、`~/.cache/tts_models/cosyvoice_venv`（CosyVoice 2 推理：torch 2.10+cu128/torchaudio/transformers 4.51.3/onnxruntime/modelscope 等）、`py311_deploy`（base）。sherpa-onnx/funasr 模型缓存当前不在本机（如需复现旧链路需重新下载/安装）。
-- 未提交改动（PlaybackController + EchoCoordinator 接入）：新增 `dialog_brain/playback.py`、`tests/test_playback.py`、`playback_demo.py`；修改 `dialog_brain/__init__.py`、`CLAUDE.md`、`README.md`、`docs/handoff.md`、`docs/tts_integration.md`、`docs/asr_integration.md`、`docs/technical_design.md`。
+- 未提交/近期改动：PlaybackController + EchoCoordinator（`dialog_brain/playback.py`、`tests/test_playback.py`、`playback_demo.py`）已提交 `1b7bb52`；AEC 准备文档已提交 `d61493d`；本轮新增对话大脑 HTTP 服务（`dialog_brain/server.py`、`__main__.py`、`tests/test_dialog_service.py`）与服务部署脚本（`scripts/deploy_{asr,tts,dialog_brain,all}.sh`、`scripts/lib/common.sh`）及 `docs/deployment.md`。
 
 ---
 
