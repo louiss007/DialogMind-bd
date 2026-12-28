@@ -1,10 +1,17 @@
 """Self-hosted streaming TTS service package (MVP)."""
 
-from .backends import MockTTSBackend, TTSBackend
+from .backends import (
+    MockTTSBackend,
+    SherpaOnnxTTSBackend,
+    TTSBackend,
+    load_sherpa_tts,
+    make_sherpa_backend_factory,
+)
 from .config import (
     DEFAULT_PUNCT_PAUSES_MS,
     MockBackendConfig,
     ServiceConfig,
+    SherpaOnnxConfig,
     TextFrontendConfig,
 )
 from .dialog_adapter import (
@@ -32,6 +39,8 @@ __all__ = [
     "RemoteTTSError",
     "RemoteTTSStream",
     "ServiceConfig",
+    "SherpaOnnxConfig",
+    "SherpaOnnxTTSBackend",
     "TTSAudioChunk",
     "TTSBackend",
     "TTSBackendError",

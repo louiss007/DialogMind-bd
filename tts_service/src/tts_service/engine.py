@@ -19,6 +19,10 @@ BackendFactory = Callable[[], TTSBackend]
 def default_backend_factory(config: ServiceConfig) -> BackendFactory:
     if config.backend == "mock":
         return lambda: MockTTSBackend(config.mock)
+    if config.backend == "sherpa_onnx":
+        from .backends.sherpa import make_sherpa_backend_factory
+
+        return make_sherpa_backend_factory(config.sherpa)
     raise ValueError(f"unknown backend: {config.backend}")
 
 

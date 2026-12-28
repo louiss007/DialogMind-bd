@@ -1,0 +1,32 @@
+{
+  "sample_rate": 8000,
+  "encoding": "pcm_s16le",
+  "default_voice": "female_service_01",
+  "backend": "sherpa_onnx",
+  "sherpa": {
+    "model_dir": "~/.cache/tts_models/vits-piper-zh_CN-xiao_ya-medium-int8",
+    "model_file": "",
+    "lexicon_file": "lexicon.txt",
+    "tokens_file": "tokens.txt",
+    "dict_dir": null,
+    "rule_fsts": [],
+    "voices": {
+      "female_service_01": 0
+    },
+    "speaker_id": 0,
+    "num_threads": 2,
+    "provider": "cpu",
+    "debug": false,
+    "max_num_sentences": 1,
+    "chunk_ms": 100.0,
+    "cache_size": 32
+  },
+  "text": {
+    "enable_tn": false,
+    "max_text_length": 200
+  },
+  "lexicon_path": "lexicon_finance.json",
+  "chunk_delay_ms": 0.0,
+  "max_sessions": 100,
+  "provider_name": "self_hosted_tts_sherpa"
+}
