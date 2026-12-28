@@ -18,12 +18,15 @@
 python3 demo.py                        # 复现文档中的端到端 trace
 python3 eval_demo.py                   # 运行分层评测（退出码 0=全部达标）
 python3 asr_demo.py                    # Mock ASR 流式演示
+python3 tts_demo.py                    # Mock TTS 分段音频演示
 python3 -m unittest discover -s tests -v
 python3 -m unittest discover -s asr_service/tests -v   # 自研 ASR 服务测试
 python3 asr_service/scripts/demo_stream.py             # 自研 ASR 流式演示
 python3 asr_service/scripts/funasr_smoke.py            # FunASR 真实模型冒烟（需 funasr）
 python3 asr_service/scripts/e2e_demo.py                # ASR 服务端 ↔ 对话大脑联调（scripted）
 python3 asr_service/scripts/e2e_demo.py --tts          # 同上，TTS + FunASR 真实模型
+python3 tts_service/scripts/e2e_demo.py                # TTS 服务端 ↔ 对话大脑联调（Mock 后端）
+python3 -m unittest discover -s tts_service/tests -v   # 自研 TTS 服务测试
 ```
 
 ## 目录
@@ -36,6 +39,7 @@ dialog_brain/
   state_layer.py    # ② 状态层（纯函数 + 事件溯源 + 不变量）
   decision.py       # ③ 决策层
   generation.py     # ④ 生成层（模板 + 断言）
+  tts.py            # TTS 契约（TTSChunk/TTSStream）+ MockTTS + GenerationResult→音频链路
   evaluation.py     # 分层评测框架（metrics + 阈值 + 报告）
   llm.py            # DeepSeek 真实 LLM 适配器（理解/规划/生成）
   asr.py            # ASR 契约（ASRResult/ASRStream）+ MockASR 回放适配器
@@ -45,14 +49,18 @@ demo.py             # 端到端 trace 演示
 eval_demo.py        # gold 场景集 + 评测入口
 llm_demo.py         # 真实 DeepSeek API 冒烟演示
 asr_demo.py         # Mock ASR 流式演示
+tts_demo.py         # Mock TTS 分段音频演示
 tests/test_layers.py
 tests/test_evaluation.py
 tests/test_llm.py
 tests/test_asr.py
+tests/test_tts.py
 docs/semantic_frame.md  # SemanticFrame 字段说明
 docs/technical_design.md # 技术方案文档
 docs/asr_integration.md  # ASR 接入准备与改造指南
+docs/tts_integration.md  # TTS 接入准备与改造指南
 asr_service/             # 自研 ASR 模块服务（独立目录，见其 docs/technical_design.md）
+tts_service/             # 自研 TTS 模块服务（独立目录，见其 docs/technical_design.md）
 ```
 
 ## 接入 DeepSeek（真实 LLM）
