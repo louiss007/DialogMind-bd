@@ -326,7 +326,7 @@ python3 -m unittest discover -s tests -v
 ## 8. 扩展点与已知限制
 
 ### 扩展点
-- **ASR / TTS 接入**：在 `Orchestrator.handle_turn` 外层接流式 ASR final 结果，TTS 按 `segments` 与 `atomic` 做打断控制。
+- **ASR / TTS 接入**：在 `Orchestrator.handle_turn` 外层接流式 ASR final 结果，TTS 按 `segments` 与 `atomic` 做打断控制；播放层已提供 `PlaybackController`（atomic 延迟打断/chunk 边界立即打断/审计位置）与 `EchoCoordinator`（AEC 参考信号与 mic 清洗、半双工门控、ASR partial/final 触发 barge-in），见 `dialog_brain/playback.py`。
 - **真实工具**：替换 `MockTools`，保持返回 dict；异步返回时携带 `task_id` 和派发时 `version` 走乐观锁。
 - **真实小模型**：实现 `SmallModelClassifier` 注入 `UnderstandingLayer`。
 - **状态持久化**：`DialogueState.to_dict()` 可做快照，`event_log` 可落库；`replay` 支持回滚与审计。

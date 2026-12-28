@@ -73,7 +73,7 @@
 2. 接入一家厂商的流式 final 结果，落 `ASRResult`；
 3. 接入逐轮 `asr.confidence` 与低置信策略；
 4. 补热词、同音修复词表（等长）和中文数字/金额支持；
-5. 最后做 barge-in + TTS `atomic` 联动与音频级评测。
+5. **已完成协调层**：`dialog_brain/playback.py` 的 `PlaybackController` + `EchoCoordinator` 实现 barge-in 与 TTS `atomic` 联动：AEC 模式将 ASR partial/final 经 `feed_asr_result()`（或 `route_mic_frame()`）转为打断请求，播放参考信号送 AEC；半双工模式在播放中静音门控 ASR 输入；剩余：真实 AEC/网关接入与音频级打断时延评测。
 
 ---
 

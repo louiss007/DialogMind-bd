@@ -1,8 +1,8 @@
 # DialogMind-bd 项目交接文档
 
 > 更新时间：2026-12-28
-> 分支：当前检出 `master`（HEAD `08ad7a6`，已合入 `dev_zhengfu_20261222` 到 PR #7）
-> 注意：CosyVoice 2 接入改动当前为工作区未提交状态；提交前确认目标分支（CLAUDE.md 记录开发分支为 `dev_zhengfu_20261222`）。
+> 分支：`dev_zhengfu_20261222`（HEAD `b9ba5ff`，已推送 CosyVoice 2 接入）
+> 注意：PlaybackController + EchoCoordinator 改动当前为工作区未提交状态。
 
 ---
 
@@ -16,8 +16,8 @@ DialogMind-bd/
 ├── asr_service/         # 自研 ASR 服务（独立目录，src layout）
 ├── tts_service/         # 自研 TTS 服务（独立目录，src layout）
 ├── docs/                # 总体方案/契约/接入指南/本交接文档
-├── demo.py / eval_demo.py / llm_demo.py / asr_demo.py / tts_demo.py
-├── tests/               # dialog_brain 测试（70 个）
+├── demo.py / eval_demo.py / llm_demo.py / asr_demo.py / tts_demo.py / playback_demo.py
+├── tests/               # dialog_brain 测试（83 个）
 ```
 
 ### 1.1 `dialog_brain` 四层架构
@@ -30,6 +30,7 @@ DialogMind-bd/
 - `orchestrator.py`：`handle_turn(text, turn_id, asr=ASRResult)`；`handle_asr_result()`（只处理 final）；`consume_asr_stream(stream, chunks)`；逐层 trace 与耗时。
 - 输入契约 `asr.py`：`ASRResult`、`ASRStream`、`MockASR`。
 - 输出契约 `tts.py`：`TTSChunk`、`TTSStream`、`MockTTS`、`synthesize_generation()`、`chunks_to_pcm()`。
+- 播放控制 `playback.py`：`PlaybackController` 按 `turn_id/segment_index/atomic` 播放，`atomic=true` 插话延迟到该句 `is_final` 后停止、`atomic=false` 在 chunk 边界停止；停止时调用 `TTSStream.cancel()`、丢弃后续分片、记录 `PlaybackPosition` 审计信息。`EchoCoordinator` 提供 `aec`（播放参考信号进外部 AEC + mic 清洗 + ASR partial/final 触发 barge-in）、`half_duplex`（播放中及 `echo_tail_ms` 内静音门控）、`passthrough` 三模式，支持 `reference_callback` 与 `route_mic_frame()`。
 - 策略表 `contracts.py`：必填槽位、意图→工具、鉴权等级、信息增益、推断默认值、接受阈值、快路径等。
 
 ### 1.3 DeepSeek LLM 集成
@@ -91,7 +92,7 @@ DialogMind-bd/
 ## 4. 当前验证状态
 
 ```bash
-python3 -m unittest discover -s tests                 # 70 tests OK（dialog_brain）
+python3 -m unittest discover -s tests                 # 83 tests OK（dialog_brain）
 python3 -m unittest discover -s asr_service/tests     # 34 tests OK
 python3 -m unittest discover -s tts_service/tests     # 47 tests OK
 python3 eval_demo.py                                  # 11 scenarios / 18 turns / 26 metrics PASS
@@ -105,28 +106,27 @@ python3 eval_demo.py                                  # 11 scenarios / 18 turns 
 5. 真实 TTS → FunASR 服务端 → WebSocket → DialogMind（`asr_service/scripts/e2e_demo.py --tts`）
 6. DialogMind 生成 → TTS 服务端（Mock / sherpa-onnx 真实模型）→ 音频分片/WAV（`tts_service/scripts/e2e_demo.py`、`sherpa_smoke.py`）
 7. DialogMind 生成 → TTS 服务端（CosyVoice 2 真实模型，GPU 原生流式）→ 8k PCM 分片/WAV（`tts_service/scripts/cosyvoice_smoke.py`）
+8. Mock TTS/Mock ASR → `PlaybackController`（atomic 打断/延迟停止/审计位置）+ `EchoCoordinator`（AEC 参考信号与 mic 清洗、半双工门控、ASR partial 触发 barge-in）→ `playback_demo.py` 与 13 个单测
 
 ---
 
 ## 5. Git 与未提交内容
 
-- 当前分支：`master`（HEAD `08ad7a6` 已包含此前所有文档与 TTS/ASR 提交；本地 `dev_zhengfu_20261222` 指向 `f84bea8`）。
-- 工作区有未提交的 CosyVoice 2 接入改动（见下条）；此前交接文档已随 PR #7 合入。
+- 当前分支：`dev_zhengfu_20261222`（HEAD `b9ba5ff` 接入 CosyVoice 2，已推送）。
 - 环境依赖（本机已具备）：Python 3.13（主测试，numpy/scipy/fastapi/uvicorn/websockets/httpx 已重新安装）、`~/.cache/tts_models/cosyvoice_venv`（CosyVoice 2 推理：torch 2.10+cu128/torchaudio/transformers 4.51.3/onnxruntime/modelscope 等）、`py311_deploy`（base）。sherpa-onnx/funasr 模型缓存当前不在本机（如需复现旧链路需重新下载/安装）。
-- 未提交改动（CosyVoice 2 接入，位于 `master` 工作区）：`tts_service/src/tts_service/{config.py,audio.py,engine.py,__init__.py}`、`tts_service/src/tts_service/backends/{__init__.py,cosyvoice.py}`、`tts_service/configs/cosyvoice2.json`、`tts_service/scripts/cosyvoice_smoke.py`、`tts_service/tests/test_cosyvoice_backend.py`、README/CLAUDE/文档。
+- 未提交改动（PlaybackController + EchoCoordinator 接入）：新增 `dialog_brain/playback.py`、`tests/test_playback.py`、`playback_demo.py`；修改 `dialog_brain/__init__.py`、`CLAUDE.md`、`README.md`、`docs/handoff.md`、`docs/tts_integration.md`、`docs/asr_integration.md`、`docs/technical_design.md`。
 
 ---
 
 ## 6. 后续推进清单（按优先级）
 
 ### P0：收尾与规范
-1. 提交 CosyVoice 2 接入改动（代码/测试/配置/脚本/文档，见第 5 节）；
-2. 明确目标分支策略（`CLAUDE.md` 记录开发分支为 `dev_zhengfu_20261222`，当前检出 `master`，提交前确认）；
-3. 确认模型许可：替换/确认 FunASR 与 TTS 模型的商用许可（当前 TTS 示例模型非商用）。
+1. 提交 PlaybackController + EchoCoordinator 改动（见第 5 节）；
+2. 确认模型许可：替换/确认 FunASR 与 TTS 模型的商用许可（当前 TTS 示例模型非商用）。
 
 ### P1：TTS 侧（接入顺序第 3–5 步）
-1. **PlaybackController**：按 `TTSChunk.segment_index/atomic/turn_id` 播放；遵守 `atomic=true` 不可打断，`atomic=false` 处响应 barge-in；调用 `TTSStream.cancel()` 并丢弃后续分片；
-2. **与 ASR 协同**：TTS 播放期间 AEC 回声消除 / 半双工门控 / 播放参考信号，避免自播被 ASR 识别；
+1. **PlaybackController（已完成）**：`dialog_brain/playback.py` 按 `TTSChunk.segment_index/atomic/turn_id` 播放；`atomic=true` 插话延迟到该句 `is_final` 后停止，`atomic=false` 在 chunk 边界停止；调用 `TTSStream.cancel()`、`sink.stop()` 并丢弃后续分片；记录 `PlaybackPosition` 审计；`tests/test_playback.py` 9 个控制器测试 + 4 个回声协同测试 + `playback_demo.py`；
+2. **与 ASR/AEC 协同（已完成协调层）**：`EchoCoordinator` 将已播音频作为播放参考信号送入 `EchoCanceller`；`aec` 模式清洗 mic 并由 ASR partial/final 触发 barge-in，`half_duplex` 模式在播放中及 `echo_tail_ms` 内静音门控，`passthrough` 透传；`route_mic_frame()` 串联 ASRStream；下一步接入真实 WebRTC/speexdsp AEC 与电话网关 sink，并测打断响应时延；
 3. **服务优化**：模型启动预热（当前首包 TTFB 含模型懒加载约 2s）、固定话术音频缓存（澄清/转人工/工具错误；事实句不可缓存）、8k/16k Opus/G.711 编码、并发压测与监控；
 4. **模型扩展**：已完成 **CosyVoice 2** 后端（`CosyVoiceTTSBackend`，原生流式，见第 3 节）；`SherpaOnnxTTSBackend` 仍只支持 VITS 配置，按需扩展 Matcha/Kokoro/ZipVoice；CosyVoice 2 还需：预热模型池、金融发音评测集、确认权重/参考音色商用许可、评估 JIT/fp16/TRT 降首包延迟；
 5. **发音评测集**：金额/费率/尾号/日期/术语专项 + ASR 回环评测；微调或替换许可合规模型。
@@ -142,7 +142,7 @@ python3 eval_demo.py                                  # 11 scenarios / 18 turns 
 2. 中文金额/数字解析（L1 目前仅阿拉伯数字金额，如“三百元”需 LLM 或补规则）；
 3. 多意图拆分、更多意图/工具（当前 mock tools 覆盖 5 个意图）、真实工具接入；
 4. 评测集扩容（当前 11 场景/18 轮小型黄金集），分意图统计报表与线上回放；
-5. 生成层与 TTS 现有 `atomic` 链路连贯集成（可在 orchestrator 或独立播放服务层接入）。
+5. 生成层 `atomic` 链路已在 `PlaybackController` 落地；剩余：配真实播放 sink 与电话网关/AEC 的异步事件循环接入。
 
 ---
 
@@ -150,7 +150,8 @@ python3 eval_demo.py                                  # 11 scenarios / 18 turns 
 
 - **运行测试**：service 测试使用 `unittest discover -s <dir>/tests`；直接用 `python3 -m unittest asr_service.tests...` 会被根目录同名命名空间目录遮蔽 import。
 - **协议 ack**：ASR WebSocket 每个二进制音频块后发送 `{"type":"ack"}`，`RemoteASRStream` 依赖它判断本块结果结束；TTS WebSocket 是 `JSON 元数据帧 + 二进制音频帧` 成对发送。
-- **TTS cancel**：服务端 `cancel` 通过 `session.cancel()` 事件在 chunk 间检查停止并返回 `cancelled`；`atomic` 是否可打断由未来 PlaybackController 决定，服务端只透传标记。
+- **TTS cancel**：服务端 `cancel` 通过 `session.cancel()` 事件在 chunk 间检查停止并返回 `cancelled`；`atomic` 打断由 `PlaybackController` 决定，服务端只透传标记。
+- **Playback 语义**：`atomic=true` 分句开始后不可切半，插话会延迟到该句 `is_final` 播完再停，但已立即请求 TTS cancel/丢弃后续分片；`atomic=false` 在 chunk 边界停止（延迟 ≤ chunk_ms + 当前 sink.write 耗时）。`PlaybackController.request_barge_in()` 线程安全且空闲时返回 False，不会污染下一轮。`EchoCoordinator` 三种模式：`aec`（参考信号+清洗 mic+ASR 触发）、`half_duplex`（播放中+尾音静音门控，ASR 结果不触发）、`passthrough`（网关已做 AEC）。
 - **禁止二次 TN**：TTS 文本前端拒绝 `enable_tn=true`；ASR 侧 `repair_asr()` 词表必须等长替换，否则槽位 `span` 失效。
 - **模型懒加载**：FunASR、sherpa-onnx 与 CosyVoice 2 模型均在首次使用时加载（CosyVoice 首次加载+音色注册 ~9–20s，热身后单分句首包 ~0.9–1.2s），生产需预热池。
 - **CosyVoice 2 踩坑**：

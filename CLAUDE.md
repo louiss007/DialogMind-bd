@@ -6,7 +6,7 @@
 ## 目录结构
 
 ```
-dialog_brain/          # 四层对话大脑（纯标准库，根测试 70 个）
+dialog_brain/          # 四层对话大脑（纯标准库，根测试 83 个）
   contracts.py         # 四层数据契约 + 策略表（必填槽位/鉴权/信息增益/阈值）
   nlu.py               # ①理解层（规则 / 小模型 Protocol / LLM Protocol）
   state_layer.py       # ②状态层（纯函数、事件溯源、不变量、乐观锁）
@@ -14,6 +14,7 @@ dialog_brain/          # 四层对话大脑（纯标准库，根测试 70 个）
   generation.py        # ④生成层（模板/LLM兜底/断言）；speech.py 口语化读法
   asr.py               # ASRResult / ASRStream / MockASR
   tts.py               # TTSChunk / TTSStream / MockTTS / synthesize_generation
+  playback.py          # PlaybackController（atomic 打断）+ EchoCoordinator（AEC/半双工/参考信号）
   llm.py               # DeepSeek 适配器（理解/规划/生成）
   evaluation.py        # 分层评测指标
   orchestrator.py      # 串联四层 + 逐层 trace + ASR 流入口
@@ -29,7 +30,7 @@ tests/                 # dialog_brain 根测试
 
 ```bash
 # 测试（三套分开跑）
-python3 -m unittest discover -s tests                # dialog_brain 70
+python3 -m unittest discover -s tests                # dialog_brain 83
 python3 -m unittest discover -s asr_service/tests    # ASR 服务 34
 python3 -m unittest discover -s tts_service/tests    # TTS 服务 47
 
@@ -38,6 +39,7 @@ python3 eval_demo.py                                 # 分层评测（必须全 
 python3 demo.py                                      # 四层 trace 演示
 python3 llm_demo.py                                  # DeepSeek 真实 API（需环境变量 key）
 python3 asr_demo.py ; python3 tts_demo.py
+python3 playback_demo.py                             # 播放控制：atomic 打断 + AEC/半双工协同
 python3 asr_service/scripts/demo_stream.py
 python3 asr_service/scripts/funasr_smoke.py          # FunASR 真实模型
 python3 asr_service/scripts/e2e_demo.py [--tts]      # ASR 服务 ↔ 对话大脑
@@ -61,7 +63,7 @@ TTS_CONFIG=tts_service/configs/sherpa_onnx.json PYTHONPATH=tts_service/src pytho
 3. **任务栈语义**：切换主体/意图是 suspend 而不是覆盖；槽位挂在任务下；`subject` 是一等字段。
 4. **理解层防槽位幻觉**：LLM 槽位必须 `raw_text[span] == raw`，否则丢弃；`repair_asr` 词表替换必须**等长**（否则 span 失效）。
 5. **生成层只引用事实**：`fact_refs` 指定事实，`speech.py` 负责口语化（金额/费率/日期/尾号），模板/LLM 拿不到原始数字；`assert_output` 断言（事实/主体/合规词/长度/绑定）失败必须 fail-closed 转人工。
-6. **TTS 禁止二次 TN**：`enable_tn=true` 必须拒绝（生成层文本已口语化）；CosyVoice 后端同样必须传 `text_frontend=False`。`atomic=true` 分句不可打断，仅 `atomic=false` 分句间允许 barge-in。
+6. **TTS 禁止二次 TN**：`enable_tn=true` 必须拒绝（生成层文本已口语化）；CosyVoice 后端同样必须传 `text_frontend=False`。`atomic=true` 分句不可打断（播放中 barge-in 延迟到该句 `is_final` 播完再停），`atomic=false` 在 chunk 边界响应 barge-in；由 `PlaybackController` 调用 `TTSStream.cancel()` 并丢弃后续分片。
 7. **决策层顺序**：风险合规规则一票否决 → 鉴权 → 重试上限 → 已有工具结果直接回答 → 澄清（信息增益排序）→ 候选枚举 → 快/慢路径；LLM 只能从枚举候选中选择。
 8. **协议**：
    - ASR WebSocket：配置→`ready`；二进制音频→partial/final→`{"type":"ack"}`；`eos` 结束。
@@ -87,4 +89,4 @@ TTS_CONFIG=tts_service/configs/sherpa_onnx.json PYTHONPATH=tts_service/src pytho
 
 ## 已知限制与后续
 
-详见 `docs/handoff.md` 第 6 节：PlaybackController（atomic 打断 + AEC 协同）、TTS 预热/缓存/许可合规模型、ASR 低置信策略与热词、任务关闭生命周期、中文金额规则等。
+详见 `docs/handoff.md` 第 6 节：真实 AEC/电话网关播放 sink 接入与打断时延评测、TTS 预热/缓存/许可合规模型、ASR 低置信策略与热词、任务关闭生命周期、中文金额规则等。

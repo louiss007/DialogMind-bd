@@ -19,6 +19,7 @@ python3 demo.py                        # 复现文档中的端到端 trace
 python3 eval_demo.py                   # 运行分层评测（退出码 0=全部达标）
 python3 asr_demo.py                    # Mock ASR 流式演示
 python3 tts_demo.py                    # Mock TTS 分段音频演示
+python3 playback_demo.py               # 播放控制：atomic 打断 + AEC/半双工协同演示
 python3 -m unittest discover -s tests -v
 python3 -m unittest discover -s asr_service/tests -v   # 自研 ASR 服务测试
 python3 asr_service/scripts/demo_stream.py             # 自研 ASR 流式演示
@@ -41,6 +42,7 @@ dialog_brain/
   decision.py       # ③ 决策层
   generation.py     # ④ 生成层（模板 + 断言）
   tts.py            # TTS 契约（TTSChunk/TTSStream）+ MockTTS + GenerationResult→音频链路
+  playback.py       # PlaybackController（atomic 打断）+ EchoCoordinator（AEC/半双工/参考信号）
   evaluation.py     # 分层评测框架（metrics + 阈值 + 报告）
   llm.py            # DeepSeek 真实 LLM 适配器（理解/规划/生成）
   asr.py            # ASR 契约（ASRResult/ASRStream）+ MockASR 回放适配器
@@ -51,11 +53,13 @@ eval_demo.py        # gold 场景集 + 评测入口
 llm_demo.py         # 真实 DeepSeek API 冒烟演示
 asr_demo.py         # Mock ASR 流式演示
 tts_demo.py         # Mock TTS 分段音频演示
+playback_demo.py    # 播放控制：atomic 打断 + AEC/半双工协同演示
 tests/test_layers.py
 tests/test_evaluation.py
 tests/test_llm.py
 tests/test_asr.py
 tests/test_tts.py
+tests/test_playback.py
 docs/semantic_frame.md  # SemanticFrame 字段说明
 docs/technical_design.md # 技术方案文档
 docs/asr_integration.md  # ASR 接入准备与改造指南
