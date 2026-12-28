@@ -41,6 +41,7 @@ tests/test_layers.py
 tests/test_evaluation.py
 tests/test_llm.py
 docs/semantic_frame.md  # SemanticFrame 字段说明
+docs/technical_design.md # 技术方案文档
 ```
 
 ## 接入 DeepSeek（真实 LLM）
