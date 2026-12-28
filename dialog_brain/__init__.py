@@ -25,6 +25,15 @@ from .contracts import (
 )
 from .decision import DecisionLayer
 from .generation import GenerationAssertionError, GenerationError, GenerationLayer
+from .llm import (
+    DeepSeekAPIError,
+    DeepSeekClient,
+    DeepSeekConfig,
+    DeepSeekGenerator,
+    DeepSeekPlanner,
+    DeepSeekUnderstander,
+    build_deepseek_components,
+)
 from .nlu import UnderstandingLayer
 from .orchestrator import Orchestrator, TurnResult
 from .state_layer import (
@@ -42,6 +51,12 @@ __all__ = [
     "Action",
     "AuthInfo",
     "DecisionLayer",
+    "DeepSeekAPIError",
+    "DeepSeekClient",
+    "DeepSeekConfig",
+    "DeepSeekGenerator",
+    "DeepSeekPlanner",
+    "DeepSeekUnderstander",
     "DialogueState",
     "GenerationAssertionError",
     "GenerationError",
@@ -64,6 +79,7 @@ __all__ = [
     "UnderstandingLayer",
     "apply",
     "apply_tool_result",
+    "build_deepseek_components",
     "check_invariants",
     "replay",
     "state_summary",

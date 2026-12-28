@@ -50,6 +50,14 @@ FACT_FIELD_RENDERERS: dict[str, tuple[str, Callable[[Any], str]]] = {
     "available_limit": ("available_limit_spoken", lambda v: amount_fen_to_speech(int(v))),
     "total_limit": ("total_limit_spoken", lambda v: amount_fen_to_speech(int(v))),
     "due_date": ("due_date_spoken", lambda v: date_to_speech(str(v))),
+    "status": (
+        "refund_status_spoken",
+        lambda v: {
+            "processing": "处理中",
+            "completed": "已到账",
+            "failed": "退款失败",
+        }.get(str(v), "处理中"),
+    ),
 }
 
 # ---------------------------------------------------------------------------
@@ -71,6 +79,16 @@ TEMPLATES: dict[str, list[dict[str, Any]]] = {
         {"text": "已为您提交退款申请，", "atomic": False},
         {"text": "退款金额{refund_amount_spoken}，", "atomic": True},
         {"text": "请留意到账通知。", "atomic": False},
+    ],
+    "refund_progress": [
+        {"text": "您的退款申请", "atomic": False},
+        {"text": "{refund_status_spoken}，", "atomic": True},
+        {"text": "请留意后续到账通知。", "atomic": False},
+    ],
+    "loss_reported": [
+        {"text": "已为您办理挂失，", "atomic": False},
+        {"text": "尾号{card_tail_spoken}这张卡将停止使用，", "atomic": True},
+        {"text": "请尽快联系网点补办。", "atomic": False},
     ],
 }
 
