@@ -28,6 +28,10 @@ def default_backend_factory(config: ServiceConfig) -> BackendFactory:
         from .backends.onnx_ctc import OnnxCTCBackend
 
         return lambda: OnnxCTCBackend(config.onnx)
+    if config.backend == "funasr":
+        from .backends.funasr import make_funasr_backend_factory
+
+        return make_funasr_backend_factory(config.funasr)
     raise ValueError(f"unknown backend: {config.backend}")
 
 
@@ -48,6 +52,7 @@ class ASRSession:
         self.vad = EnergyVAD(config.vad, config.sample_rate)
         self.vad_frame_samples = self.vad.frame_samples
         self.calibrator = calibrator or ConfidenceCalibrator()
+        self._uses_raw_audio = bool(getattr(backend, "requires_raw_audio", False))
 
         self._pending = np.zeros(0, dtype=np.float32)
         self._stream_ms = 0.0
@@ -130,13 +135,19 @@ class ASRSession:
         else:
             feed_current = self._turn_active
 
-        if feed_current and self._turn_active and self._turn_extractor is not None:
-            feats = self._turn_extractor.accept_pcm(frame)
-            if feats.shape[1] > 0:
-                hyp = self.backend.accept_features(feats)
+        if feed_current and self._turn_active:
+            if self._uses_raw_audio:
+                hyp = self.backend.accept_audio(frame)
                 partial = self._build_partial(hyp, frame_start_ms)
                 if partial is not None:
                     results.append(partial)
+            elif self._turn_extractor is not None:
+                feats = self._turn_extractor.accept_pcm(frame)
+                if feats.shape[1] > 0:
+                    hyp = self.backend.accept_features(feats)
+                    partial = self._build_partial(hyp, frame_start_ms)
+                    if partial is not None:
+                        results.append(partial)
 
         if event is not None and event.type == "speech_end":
             final = self._finish_turn(event.start_ms, event.end_ms)
@@ -176,7 +187,7 @@ class ASRSession:
         self._turn_active = True
         self._turn_start_ms = start_ms
         self._current_turn_id = f"asr_t{self._turn_index + 1}"
-        self._turn_extractor = FbankExtractor(self.config.feature)
+        self._turn_extractor = None if self._uses_raw_audio else FbankExtractor(self.config.feature)
         self._last_partial_text = ""
         self.backend.reset(self.sample_rate, self.hotwords)
 
@@ -212,12 +223,15 @@ class ASRSession:
         )
 
     def _finish_turn(self, start_ms: float, end_ms: float) -> Optional[RecognitionResult]:
-        if not self._turn_active or self._turn_extractor is None:
-            self._turn_active = False
+        if not self._turn_active:
             return None
-        tail = self._turn_extractor.flush()
-        if tail.shape[1] > 0:
-            self.backend.accept_features(tail)
+        if not self._uses_raw_audio:
+            if self._turn_extractor is None:
+                self._turn_active = False
+                return None
+            tail = self._turn_extractor.flush()
+            if tail.shape[1] > 0:
+                self.backend.accept_features(tail)
         hyp = self.backend.finalize()
         turn_id = self._current_turn_id or f"asr_t{self._turn_index + 1}"
         self._turn_index += 1

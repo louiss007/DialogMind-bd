@@ -275,7 +275,7 @@
 | 0（已完成） | DialogMind 侧 ASR 契约与 Mock ASR 适配 | `dialog_brain/asr.py`、`asr_demo.py`、测试 |
 | 1（骨架已完成） | 离线模型基线 + 评测流水线 | 已实现 Fbank/CTC 解码/置信度校准/后处理/脚本与 ONNX 后端；真实模型训练与 CER 报告待做 |
 | 2（MVP 已完成） | 流式服务 MVP（WebSocket + VAD + partial/final + 置信度） | 已实现 `asr_service/src/asr_service/`：引擎、WS/HTTP 服务、`DialogMindASRStream`、24 个测试 |
-| 3 | 领域优化（热词、n-gram LM、同音修正、标点/ITN 开关） | 领域评测集达标 |
+| 3（部分完成） | 领域优化（热词、n-gram LM、同音修正、标点/ITN 开关） | 已接入 FunASR `paraformer-zh-streaming` 真实流式模型（`backends/funasr.py`、`configs/funasr.json`、`scripts/funasr_smoke.py`）；热词偏置与领域评测待做 |
 | 4 | 低置信策略联调、barge-in + TTS atomic 联动 | 端到端音频流演示 |
 | 5 | 压测、灰度、监控告警、回滚与厂商 fallback | 上线运行方案 |
 
