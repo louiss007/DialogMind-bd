@@ -207,10 +207,16 @@ class UnderstandingLayer:
 
         # L3 LLM when still missing (constrained decoding assumed)
         if intent_name is None and self.llm is not None:
-            raw = self.llm.extract(repaired, summary)
-            l3_name, l3_conf = self._ingest_llm(raw, repaired, slots, ambiguity)
-            if l3_name is not None:
-                intent_name, intent_conf, source = l3_name, l3_conf, "llm"
+            try:
+                raw = self.llm.extract(repaired, summary)
+            except Exception:
+                # Fail closed: an unavailable LLM does not break the turn.
+                ambiguity.append({"type": "llm_unavailable"})
+                raw = None
+            if raw is not None:
+                l3_name, l3_conf = self._ingest_llm(raw, repaired, slots, ambiguity)
+                if l3_name is not None:
+                    intent_name, intent_conf, source = l3_name, l3_conf, "llm"
 
         if intent_name is None:
             intent_name, intent_conf, source = "unknown", 0.0, "none"

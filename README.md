@@ -31,11 +31,35 @@ dialog_brain/
   decision.py       # ③ 决策层
   generation.py     # ④ 生成层（模板 + 断言）
   evaluation.py     # 分层评测框架（metrics + 阈值 + 报告）
+  llm.py            # DeepSeek 真实 LLM 适配器（理解/规划/生成）
   tools.py          # 确定性 mock 工具
   orchestrator.py   # 串联四层并记录逐层 trace
 demo.py             # 端到端 trace 演示
 eval_demo.py        # gold 场景集 + 评测入口
+llm_demo.py         # 真实 DeepSeek API 冒烟演示
 tests/test_layers.py
 tests/test_evaluation.py
+tests/test_llm.py
 docs/semantic_frame.md  # SemanticFrame 字段说明
+```
+
+## 接入 DeepSeek（真实 LLM）
+
+环境变量：
+
+| 变量 | 必填 | 默认值 | 说明 |
+|---|---|---|---|
+| `DEEPSEEK_API_KEY` | 是 | — | API Key（`Authorization: Bearer`） |
+| `DEEPSEEK_BASE_URL` | 否 | `https://api.deepseek.com` | OpenAI 兼容地址 |
+| `DEEPSEEK_MODEL` | 否 | `deepseek-flash` | 模型名 |
+
+适配器（`dialog_brain/llm.py`，纯标准库 `urllib`）：
+
+- `DeepSeekUnderstander`：理解层 L3，JSON 输出模式（`response_format={"type":"json_object"}`，`thinking={"type":"disabled"}`）；槽位 `span` 由适配器确定性锚定到原话，原话里找不到的槽位交给层①丢弃
+- `DeepSeekPlanner`：决策层慢路径，只能从枚举候选中选
+- `DeepSeekGenerator`：生成层兜底，只看到口语化 `fact_pool`，输出继续过层④代码断言
+- `build_deepseek_components()`：一键构建 ①/③/④ 层（层②保持纯程序）
+
+```bash
+python3 llm_demo.py    # 真实 API 冒烟：理解/规划/生成三个适配器 + 编排流程
 ```
