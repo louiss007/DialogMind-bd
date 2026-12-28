@@ -3,6 +3,7 @@
 自研 TTS 模块服务（独立目录，与 `dialog_brain/` 松耦合）。
 
 - 技术方案文档：[`docs/technical_design.md`](docs/technical_design.md)
+- 开源 TTS 模型选型：[`docs/open_source_models.md`](docs/open_source_models.md)
 - 对接契约：实现 `TTSStream` / `TTSChunk`（见 `dialog_brain/tts.py`），输入为 `GenerationResult` 的 `OutputSegment`（已口语化文本 + `atomic` 标记）。
 - 当前状态：MVP 已落地，并已接入真实 TTS 模型后端 **sherpa-onnx VITS**（Mock / sherpa_onnx 两种后端可选），已完成 WebSocket 服务端 ↔ DialogMind 端到端联调。真实自研 TTS 模型训练仍未开始。
 
@@ -11,6 +12,7 @@
 ```
 tts_service/
   docs/technical_design.md   # 技术方案
+  docs/open_source_models.md # 开源 TTS 模型选型
   configs/
     default.json             # 默认服务配置（mock 后端）
     sherpa_onnx.json         # 真实模型后端配置（sherpa-onnx VITS）

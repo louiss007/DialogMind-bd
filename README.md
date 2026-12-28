@@ -60,6 +60,7 @@ docs/semantic_frame.md  # SemanticFrame 字段说明
 docs/technical_design.md # 技术方案文档
 docs/asr_integration.md  # ASR 接入准备与改造指南
 docs/tts_integration.md  # TTS 接入准备与改造指南
+docs/handoff.md          # 项目交接文档（进展/运行/待办/注意事项）
 asr_service/             # 自研 ASR 模块服务（独立目录，见其 docs/technical_design.md）
 tts_service/             # 自研 TTS 模块服务（独立目录，见其 docs/technical_design.md）
 ```
