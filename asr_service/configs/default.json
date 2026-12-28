@@ -1,0 +1,30 @@
+{
+  "sample_rate": 8000,
+  "encoding": "pcm_s16le",
+  "language": "zh-CN",
+  "hotwords": ["尾号", "账单", "挂失", "额度", "退款", "订单号"],
+  "enable_itn": false,
+  "enable_punctuation": false,
+  "backend": "scripted",
+  "scripted_utterances": [
+    {"text": "查一下尾号一二三四那张卡本期账单", "confidence": 0.93, "frames_per_char": 2},
+    {"text": "哦对了，尾号五六七八那张卡要还多少？", "confidence": 0.88, "frames_per_char": 2}
+  ],
+  "vad": {
+    "frame_ms": 20,
+    "energy_threshold_db": -40.0,
+    "min_speech_ms": 100,
+    "min_silence_ms": 300,
+    "max_utterance_ms": 20000
+  },
+  "feature": {
+    "sample_rate": 8000,
+    "n_mels": 80,
+    "frame_ms": 25.0,
+    "hop_ms": 10.0,
+    "n_fft": 512,
+    "low_freq": 20.0
+  },
+  "max_session_idle_s": 30.0,
+  "provider_name": "self_hosted"
+}

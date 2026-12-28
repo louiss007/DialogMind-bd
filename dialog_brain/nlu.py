@@ -188,7 +188,13 @@ class UnderstandingLayer:
 
     # -- public API ---------------------------------------------------------
 
-    def understand(self, text: str, summary: dict[str, Any], turn_id: str) -> SemanticFrame:
+    def understand(
+        self,
+        text: str,
+        summary: dict[str, Any],
+        turn_id: str,
+        asr_confidence: Optional[float] = None,
+    ) -> SemanticFrame:
         repaired, repairs = repair_asr(text)
         ambiguity: list[dict[str, Any]] = []
 
@@ -257,6 +263,8 @@ class UnderstandingLayer:
             ambiguity.append({"type": "low_confidence", "intent": "unknown", "confidence": 0.0})
 
         sentiment = self._sentiment(repaired)
+        confidence = self.asr_confidence if asr_confidence is None else float(asr_confidence)
+        confidence = max(0.0, min(1.0, confidence))
         return SemanticFrame(
             turn_id=turn_id,
             intent=intent,
@@ -265,7 +273,7 @@ class UnderstandingLayer:
             references=references,
             sentiment=sentiment,
             ambiguity=ambiguity,
-            asr={"confidence": self.asr_confidence, "repaired": repairs},
+            asr={"confidence": confidence, "repaired": repairs},
             raw_text=repaired,
         )
 
