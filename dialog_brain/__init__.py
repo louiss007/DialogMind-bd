@@ -37,6 +37,16 @@ from .llm import (
 )
 from .nlu import UnderstandingLayer
 from .orchestrator import Orchestrator, TurnResult
+from .playback import (
+    AudioSink,
+    CollectingSink,
+    EchoCanceller,
+    EchoCoordinator,
+    PlaybackController,
+    PlaybackError,
+    PlaybackPosition,
+    PlaybackResult,
+)
 from .state_layer import (
     InvariantViolation,
     ToolResult,
@@ -62,7 +72,9 @@ __all__ = [
     "ASRResult",
     "ASRStream",
     "Action",
+    "AudioSink",
     "AuthInfo",
+    "CollectingSink",
     "DecisionLayer",
     "DeepSeekAPIError",
     "DeepSeekClient",
@@ -71,6 +83,8 @@ __all__ = [
     "DeepSeekPlanner",
     "DeepSeekUnderstander",
     "DialogueState",
+    "EchoCanceller",
+    "EchoCoordinator",
     "GenerationAssertionError",
     "GenerationError",
     "GenerationLayer",
@@ -82,6 +96,10 @@ __all__ = [
     "MockTools",
     "Orchestrator",
     "OutputSegment",
+    "PlaybackController",
+    "PlaybackError",
+    "PlaybackPosition",
+    "PlaybackResult",
     "Reference",
     "SemanticFrame",
     "Slot",

@@ -52,11 +52,13 @@
 - 生成层已输出 `segments` 和 `atomic`：
   - `atomic=True`（金额、日期、尾号、额度句）**不可打断**，必须整句播完；
   - `atomic=False` 可在句间打断。
-- 需要一个播放控制器（PlaybackController），按 segment 顺序合成和播放，记录当前播放位置；收到用户插话时：
-  - 仅在允许打断的边界停止当前回合 TTS；
-  - 取消后续尚未合成的 segment，避免旧回答继续播放；
-  - 与 ASR 侧配合处理：TTS 播放期间的自播回声不能进入 ASR（需要 AEC 回声消除，或半双工静默门控、播放参考信号）。
-- 如果 TTS 是同步阻塞调用，`Orchestrator` 现在整体同步；真正通话流需要外层异步事件循环或线程承载播放与合成。
+- **已落地** `dialog_brain/playback.py`：
+  - `PlaybackController.play_generation(result, stream, turn_id, sample_rate=..., voice=...)` 按 `TTSChunk.turn_id/segment_index/atomic` 逐块写入 `AudioSink`，返回 `PlaybackResult`（状态、`PlaybackPosition`、中断审计 `events` 等）；
+  - `atomic=True` 分句开始后收到 `request_barge_in()` 会延迟到该句 `is_final` 播完再停止，随后立即调用 `TTSStream.cancel()`、`AudioSink.stop()` 并丢弃后续分片/分句；
+  - `atomic=False` 在 chunk 边界停止（延迟 ≤ chunk_ms + 当前 sink.write），记录 `interrupted_at`（segment/chunk/文本/已播毫秒）；
+  - `EchoCoordinator` 与 ASR / AEC 协同：已播音频作为参考信号送入 `EchoCanceller.feed_reference()`；`aec` 模式用 `process_mic()` 清洗后再喂 ASR，ASR partial/final 经 `feed_asr_result()` 触发 barge-in；`half_duplex` 模式在播放中与 `echo_tail_ms` 内输出静音门控；`passthrough` 交给电话网关 AEC；`route_mic_frame(asr_stream, pcm)` 可直接串联 ASRStream；
+  - `tests/test_playback.py`（13 个测试）与 `playback_demo.py` 覆盖立即打断、atomic 延迟打断、边界打断、失败清理、AEC 参考/清洗、半双工门控、ASR 触发等。
+- 如果 TTS 是同步阻塞调用，`Orchestrator` 现在整体同步；真正通话流需要外层异步事件循环或线程承载播放与合成（`PlaybackController` 已做线程安全 barge-in 请求与回调 hook，可接入异步/线程播放器）。
 
 ### 3. 编排层改造
 
@@ -81,8 +83,8 @@
    - `dialog_brain/tts.py`：`TTSChunk`、`TTSStream` Protocol、`MockTTS`（确定性静音 PCM16）、`synthesize_generation()`、`chunks_to_pcm()`、错误类型 `TTSError/TTSStreamError/TTSCancelledError`
    - `tests/test_tts.py`（10 个测试）、`tts_demo.py`（Orchestrator 输出 → MockTTS 分片音频演示）
    - 链路保证：按 segment 顺序、逐段透传 `atomic`/`turn_id`/`segment_index`，每段末块 `is_final=True`，异常时仍 `close()`，不修改 `GenerationResult`
-2. 接入一家流式 TTS 的真实适配器，验证首包延迟、8k/16k 音频输出；
-3. 加播放控制器：遵守 `atomic` 标记的打断策略，并与 ASR 做半双工或回声协同；
+2. **已完成**：接入流式 TTS 真实适配器（sherpa-onnx VITS / CosyVoice 2，见 `tts_service/`）；
+3. **已完成**：播放控制器 `dialog_brain/playback.py`（`PlaybackController`）+ 回声协同 `EchoCoordinator`（AEC / 半双工 / 参考信号 / ASR 触发 barge-in），测试 `tests/test_playback.py` 与 `playback_demo.py`；真实电话网关 sink / WebRTC AEC 适配待接入；
 4. 补发音测试集（金额、费率、尾号、日期）和延迟压测；
 5. 再加固定话术缓存、备用引擎与监控告警。
 
