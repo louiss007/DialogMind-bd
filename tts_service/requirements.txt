@@ -2,4 +2,8 @@ fastapi>=0.115
 uvicorn>=0.44
 httpx>=0.28
 websockets>=16.0
-# 真实 TTS 模型推理依赖按选型另行添加（如 torch / onnxruntime / 推理引擎）
+numpy>=2.0
+# optional: real TTS model backend (VITS/piper via ONNX Runtime)
+# sherpa-onnx>=1.12
+# optional: high-quality resampling for real model output
+# scipy>=1.11

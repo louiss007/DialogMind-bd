@@ -44,12 +44,33 @@ class TextFrontendConfig:
 
 
 @dataclass
+class SherpaOnnxConfig:
+    """Config for the sherpa-onnx (VITS) real TTS backend."""
+
+    model_dir: str = ""  # directory with *.onnx, lexicon.txt, tokens.txt
+    model_file: str = ""  # optional; auto-detected from model_dir if empty
+    lexicon_file: str = "lexicon.txt"
+    tokens_file: str = "tokens.txt"
+    dict_dir: Optional[str] = None
+    rule_fsts: list[str] = field(default_factory=list)
+    voices: dict[str, int] = field(default_factory=dict)  # voice id -> speaker id
+    speaker_id: int = 0
+    num_threads: int = 2
+    provider: str = "cpu"
+    debug: bool = False
+    max_num_sentences: int = 1
+    chunk_ms: float = 100.0
+    cache_size: int = 32
+
+
+@dataclass
 class ServiceConfig:
     sample_rate: int = 8000
     encoding: str = "pcm_s16le"
     default_voice: str = "female_service_01"
-    backend: str = "mock"  # mock | (future: onnx / self-hosted)
+    backend: str = "mock"  # mock | sherpa_onnx
     mock: MockBackendConfig = field(default_factory=MockBackendConfig)
+    sherpa: SherpaOnnxConfig = field(default_factory=SherpaOnnxConfig)
     text: TextFrontendConfig = field(default_factory=TextFrontendConfig)
     lexicon: dict[str, str] = field(default_factory=dict)
     chunk_delay_ms: float = 0.0  # optional pacing between streamed chunks
@@ -60,6 +81,7 @@ class ServiceConfig:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ServiceConfig":
         mock_data = dict(data.get("mock") or {})
+        sherpa_data = dict(data.get("sherpa") or {})
         text_data = dict(data.get("text") or {})
         pauses = text_data.pop("pause_ms_by_punct", None)
         text_cfg = TextFrontendConfig(**text_data)
@@ -73,6 +95,7 @@ class ServiceConfig:
             default_voice=data.get("default_voice", "female_service_01"),
             backend=data.get("backend", "mock"),
             mock=MockBackendConfig(**mock_data),
+            sherpa=SherpaOnnxConfig(**sherpa_data),
             text=text_cfg,
             lexicon={str(k): str(v) for k, v in (data.get("lexicon") or {}).items()},
             chunk_delay_ms=float(data.get("chunk_delay_ms", 0.0)),
@@ -108,4 +131,6 @@ class ServiceConfig:
             cfg.default_voice = os.environ["TTS_DEFAULT_VOICE"].strip()
         if os.environ.get("TTS_CHUNK_DELAY_MS"):
             cfg.chunk_delay_ms = float(os.environ["TTS_CHUNK_DELAY_MS"])
+        if os.environ.get("TTS_SHERPA_MODEL_DIR"):
+            cfg.sherpa.model_dir = os.environ["TTS_SHERPA_MODEL_DIR"].strip()
         return cfg

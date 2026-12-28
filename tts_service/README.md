@@ -4,7 +4,7 @@
 
 - 技术方案文档：[`docs/technical_design.md`](docs/technical_design.md)
 - 对接契约：实现 `TTSStream` / `TTSChunk`（见 `dialog_brain/tts.py`），输入为 `GenerationResult` 的 `OutputSegment`（已口语化文本 + `atomic` 标记）。
-- 当前状态：MVP 已落地（文本前端 + Mock 后端 + 流式分片引擎 + WebSocket/HTTP 服务 + `RemoteTTSStream`/`InProcessTTSStream` + 取消通路 + 与 DialogMind 联调脚本）。真实 TTS 模型尚未接入。
+- 当前状态：MVP 已落地，并已接入真实 TTS 模型后端 **sherpa-onnx VITS**（Mock / sherpa_onnx 两种后端可选），已完成 WebSocket 服务端 ↔ DialogMind 端到端联调。真实自研 TTS 模型训练仍未开始。
 
 ## 已实现模块
 
@@ -13,38 +13,63 @@ tts_service/
   docs/technical_design.md   # 技术方案
   configs/
     default.json             # 默认服务配置（mock 后端）
+    sherpa_onnx.json         # 真实模型后端配置（sherpa-onnx VITS）
     lexicon_finance.json     # 金融领域发音词典示例
   scripts/
-    e2e_demo.py              # TTS WebSocket 服务端 ↔ DialogMind 联调演示
+    e2e_demo.py              # TTS WebSocket 服务端 ↔ DialogMind 联调演示（mock）
+    sherpa_smoke.py          # sherpa-onnx 真实模型联调（输出 WAV）
   src/tts_service/
     config.py                # 配置 dataclass / JSON / env 加载
     errors.py                # TTSServiceError / TTSConfigError / TTSInputError / TTSCancelledError / TTSBackendError
+    audio.py                 # 语音重采样（polyphase）、PCM16 编解码
     text_frontend.py         # 文本前端：规范化守卫（禁止二次 TN）、分句与标点停顿、发音词典
     protocol.py              # TTSAudioChunk（元数据帧 + 音频分片）
     engine.py                # TTSSession / TTSServiceEngine（逐段合成、分片、seq、final、cancel）
     backends/
       base.py                # TTSBackend Protocol
       mock.py                # MockTTSBackend（确定性静音 PCM16，按文本长度/语速分片）
+      sherpa.py              # SherpaOnnxTTSBackend（真实 VITS 模型，模型缓存/线程锁/音频缓存）
     dialog_adapter.py        # InProcessTTSStream（进程内）/ RemoteTTSStream（WebSocket）
     server.py                # FastAPI：WS /v1/tts/stream、HTTP /v1/tts/synthesize、/healthz
   tests/
     test_tts_service.py      # 20 个测试
+    test_sherpa_backend.py   # 10 个测试（fake 模型 + 引擎/服务/对话大脑集成）
 ```
 
 ## 运行
 
 ```bash
-# 单元/集成测试（20 个）
+# 单元/集成测试（30 个）
 python3 -m unittest discover -s tts_service/tests -v
 
 # 服务端 ↔ 对话大脑联调（Mock 后端）
 python3 tts_service/scripts/e2e_demo.py
 
-# 启动服务（默认 mock 后端）
+# 真实 sherpa-onnx TTS 模型联调（输出 WAV）
+pip install sherpa-onnx
+python3 tts_service/scripts/sherpa_smoke.py --out /tmp/tts_demo.wav
+
+# 启动服务（mock / sherpa_onnx）
 TTS_CONFIG=tts_service/configs/default.json PYTHONPATH=tts_service/src \
+  python3 -m tts_service
+TTS_CONFIG=tts_service/configs/sherpa_onnx.json PYTHONPATH=tts_service/src \
   python3 -m tts_service
 # 或: PYTHONPATH=tts_service/src uvicorn tts_service.server:app --port 8090
 ```
+
+## 真实模型后端（sherpa-onnx VITS）
+
+- 配置：`configs/sherpa_onnx.json`，`sherpa.model_dir` 指向本地模型目录（含 `*.onnx`、`lexicon.txt`、`tokens.txt`）；
+- 示例模型（演示用）：
+  ```bash
+  mkdir -p ~/.cache/tts_models && cd ~/.cache/tts_models
+  curl -LO https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-zh_CN-xiao_ya-medium-int8.tar.bz2
+  tar xjf vits-piper-zh_CN-xiao_ya-medium-int8.tar.bz2
+  ```
+- 模型输出采样率（如 22050Hz）经 polyphase 重采样到会话采样率（8k/16k），按 `chunk_ms` 切 PCM16 分片；
+- 支持音色映射 `sherpa.voices`（voice id → speaker id）、语速、音量、模型级缓存与共享推理锁、单位文本 LRU 缓存；
+- **许可注意**：示例 piper 模型 `vits-piper-zh_CN-xiao_ya` 的 MODEL_CARD 标注 Non-commercial use，仅用于本地验证；生产请替换为许可清晰的 sherpa-onnx VITS 模型或自研模型；
+- 已知性能（本机 CPU）：整段 8.2s 播报生成耗时约 3.3s（RTF ≈ 0.40，含首次模型加载；首包 TTFB ≈ 2.1s，热身后明显更低），生产需预热模型并压测并发。 
 
 ## 接口
 

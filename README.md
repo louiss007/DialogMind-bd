@@ -26,6 +26,7 @@ python3 asr_service/scripts/funasr_smoke.py            # FunASR 真实模型冒�
 python3 asr_service/scripts/e2e_demo.py                # ASR 服务端 ↔ 对话大脑联调（scripted）
 python3 asr_service/scripts/e2e_demo.py --tts          # 同上，TTS + FunASR 真实模型
 python3 tts_service/scripts/e2e_demo.py                # TTS 服务端 ↔ 对话大脑联调（Mock 后端）
+python3 tts_service/scripts/sherpa_smoke.py            # 真实 sherpa-onnx TTS 联调（需 sherpa-onnx）
 python3 -m unittest discover -s tts_service/tests -v   # 自研 TTS 服务测试
 ```
 
