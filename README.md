@@ -29,6 +29,11 @@ python3 asr_service/scripts/e2e_demo.py --tts          # 同上，TTS + FunASR �
 python3 tts_service/scripts/e2e_demo.py                # TTS 服务端 ↔ 对话大脑联调（Mock 后端）
 python3 tts_service/scripts/sherpa_smoke.py            # 真实 sherpa-onnx TTS 联调（需 sherpa-onnx）
 python3 -m unittest discover -s tts_service/tests -v   # 自研 TTS 服务测试
+
+# 服务部署与启停（详见 docs/deployment.md）
+scripts/deploy_all.sh up       # 部署并启动 asr / tts / dialog_brain
+scripts/deploy_all.sh status   # 查看三个服务状态
+scripts/deploy_all.sh stop     # 停止三个服务
 ```
 
 ## 目录
@@ -48,6 +53,8 @@ dialog_brain/
   asr.py            # ASR 契约（ASRResult/ASRStream）+ MockASR 回放适配器
   tools.py          # 确定性 mock 工具
   orchestrator.py   # 串联四层并记录逐层 trace（含 ASR 流入口）
+  server.py         # 对话大脑 HTTP 服务（GET /healthz、POST /v1/dialog/turn）
+  __main__.py       # python3 -m dialog_brain 入口
 demo.py             # 端到端 trace 演示
 eval_demo.py        # gold 场景集 + 评测入口
 llm_demo.py         # 真实 DeepSeek API 冒烟演示
@@ -65,6 +72,8 @@ docs/technical_design.md # 技术方案文档
 docs/asr_integration.md  # ASR 接入准备与改造指南
 docs/tts_integration.md  # TTS 接入准备与改造指南
 docs/handoff.md          # 项目交接文档（进展/运行/待办/注意事项）
+docs/deployment.md       # 服务部署与启停指南（端口/脚本/环境变量/接口）
+scripts/                 # 服务部署与启动脚本（deploy_asr/tts/dialog_brain/all.sh）
 asr_service/             # 自研 ASR 模块服务（独立目录，见其 docs/technical_design.md）
 tts_service/             # 自研 TTS 模块服务（独立目录，见其 docs/technical_design.md）
 ```
