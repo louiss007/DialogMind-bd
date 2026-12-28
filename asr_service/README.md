@@ -5,7 +5,7 @@
 - 技术方案文档：[`docs/technical_design.md`](docs/technical_design.md)
 - 开源流式模型选型：[`docs/open_source_models.md`](docs/open_source_models.md)
 - 对接契约：实现 `ASRStream` / `ASRResult`（见 `dialog_brain/asr.py`），只向对话大脑输出 final 结果。
-- 当前状态：MVP 已落地，并已接入 **FunASR `paraformer-zh-streaming`** 真实流式模型（Scripted / ONNX CTC / FunASR 三种后端可选）。真实自研模型训练仍未开始。
+- 当前状态：MVP 已落地，已接入 **FunASR `paraformer-zh-streaming`** 真实流式模型，并已通过 `RemoteASRStream` 完成 **WebSocket 服务端 ↔ DialogMind 对话大脑** 联调。真实自研模型训练仍未开始。
 
 ## 已实现模块
 
@@ -20,6 +20,7 @@ asr_service/
   scripts/
     demo_stream.py           # 流式识别演示（scripted + 合成音频）
     funasr_smoke.py          # FunASR 真实模型冒烟（需 pip install funasr）
+    e2e_demo.py              # ASR WebSocket 服务端 ↔ DialogMind 联调（--tts 用真实模型）
   src/asr_service/
     config.py                # 配置 dataclass / JSON / env 加载
     audio.py                 # PCM16 编解码、线性重采样
@@ -35,17 +36,18 @@ asr_service/
       scripted.py            # 确定性脚本后端（测试/演示/离线评测）
       onnx_ctc.py            # ONNX Runtime 流式 CTC 后端（stateless chunk 模型包装）
       funasr.py              # FunASR paraformer-zh-streaming 适配器（原始音频入口）
-    dialog_adapter.py        # DialogMindASRStream：ASRStream 实现（进程内）
+    dialog_adapter.py        # DialogMindASRStream（进程内）/ RemoteASRStream（WebSocket）
     server.py                # FastAPI：WS /v1/asr/stream、HTTP /v1/asr/transcribe、/healthz
   tests/
     test_asr_service.py      # 24 个测试
     test_funasr_backend.py   # 8 个测试（mock 模型 + 引擎/DialogMind 集成）
+    test_remote_integration.py # 2 个测试（真实 uvicorn + WebSocket 客户端 + 对话大脑）
 ```
 
 ## 运行
 
 ```bash
-# 单元/集成测试（32 个）
+# 单元/集成测试（34 个）
 python3 -m unittest discover -s asr_service/tests -v
 
 # 流式识别演示（scripted 后端 + 合成音频）
@@ -54,6 +56,10 @@ python3 asr_service/scripts/demo_stream.py
 # FunASR 真实模型冒烟（首次会自动下载 ~840MB 模型到 ModelScope 缓存）
 pip install funasr
 python3 asr_service/scripts/funasr_smoke.py [可选 16k wav 路径]
+
+# 服务端 ↔ 对话大脑 联调演示
+python3 asr_service/scripts/e2e_demo.py          # scripted 后端，确定性 2 轮
+python3 asr_service/scripts/e2e_demo.py --tts    # macOS TTS + FunASR 真实模型 2 轮
 
 # 启动服务（FunASR 后端；scripted 用 configs/default.json）
 ASR_CONFIG=asr_service/configs/funasr.json PYTHONPATH=asr_service/src \
@@ -64,8 +70,8 @@ ASR_CONFIG=asr_service/configs/funasr.json PYTHONPATH=asr_service/src \
 ### 接口
 
 - `WS /v1/asr/stream`：先发配置 JSON（`session_id`、`sample_rate`、`hotwords`、`enable_itn`…），
-  返回 `{"type":"ready","session_id":...}`；再发二进制 PCM16 音频帧，服务返回 `partial`/`final` JSON；
-  发 `{"type":"eos"}` 结束并 flush。
+  返回 `{"type":"ready","session_id":...}`；再发二进制 PCM16 音频帧，服务返回该帧触发的
+  `partial`/`final` JSON，并以 `{"type":"ack"}` 标记本帧结果结束；发 `{"type":"eos"}` 结束并 flush。
 - `POST /v1/asr/transcribe`：请求体为整段 PCM16 字节流，返回 final 结果列表。
 - `GET /healthz`：健康检查。
 - 鉴权：配置 `auth_token`（或环境变量 `ASR_AUTH_TOKEN`）后，WS 通过 `?token=` 或
@@ -73,12 +79,32 @@ ASR_CONFIG=asr_service/configs/funasr.json PYTHONPATH=asr_service/src \
 
 ### 接入 DialogMind
 
+进程内：
+
 ```python
 from asr_service import DialogMindASRStream, ServiceConfig
 
 stream = DialogMindASRStream(ServiceConfig.load("asr_service/configs/default.json"))
 turns = orchestrator.consume_asr_stream(stream, audio_chunks)
 ```
+
+跨服务（WebSocket，联调 / 生产客户端）：
+
+```python
+from asr_service import RemoteASRStream
+
+stream = RemoteASRStream(
+    "ws://127.0.0.1:8080/v1/asr/stream",
+    sample_rate=8000,
+    hotwords=["尾号", "账单", "挂失", "额度", "退款", "订单号"],
+    token=os.environ.get("ASR_AUTH_TOKEN"),
+)
+turns = orchestrator.consume_asr_stream(stream, audio_chunks)
+```
+
+`RemoteASRStream` 使用同步 websockets 客户端，把服务端 `partial/final` 消息转成
+`dialog_brain.asr.ASRResult`，可直接驱动 `Orchestrator.consume_asr_stream()`；
+`asr_service/scripts/e2e_demo.py` 就是完整联调示例。
 
 ## FunASR 后端说明
 

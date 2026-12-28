@@ -13,7 +13,7 @@ from .backends import (
 from .calibration import ConfidenceCalibrator, compute_ece
 from .config import FbankConfig, FunASRModelConfig, OnnxModelConfig, ServiceConfig, VADConfig
 from .decoder import CTCDecoder, Hypothesis
-from .dialog_adapter import DialogMindASRStream
+from .dialog_adapter import DialogMindASRStream, RemoteASRError, RemoteASRStream
 from .engine import ASREngine, ASRSession
 from .features import FbankExtractor
 from .postprocess import PostProcessor, chinese_to_int
@@ -36,6 +36,8 @@ __all__ = [
     "PostProcessor",
     "RawAudioStreamingBackend",
     "RecognitionResult",
+    "RemoteASRError",
+    "RemoteASRStream",
     "ScriptedBackend",
     "ScriptedUtterance",
     "ServiceConfig",
