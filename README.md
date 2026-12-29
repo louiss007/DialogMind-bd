@@ -69,6 +69,8 @@ tests/test_tts.py
 tests/test_playback.py
 docs/semantic_frame.md  # SemanticFrame 字段说明
 docs/dialogue_state.md  # DialogueState 字段说明
+docs/action.md          # Action 字段说明
+docs/generation_result.md # GenerationResult 字段说明
 docs/technical_design.md # 技术方案文档
 docs/asr_integration.md  # ASR 接入准备与改造指南
 docs/tts_integration.md  # TTS 接入准备与改造指南
